@@ -6,6 +6,7 @@ import { del, get, post, put, setToken } from '../lib/api';
 import { useApp, type WebsiteGame, type WebsiteSettings } from '../lib/app-context';
 import { formatMoney, parseMoney, toMajorString } from '../lib/format';
 import { AppearanceCard } from './SettingsAppearance';
+import { GalleryEditor, LiveEditor, SlidesEditor } from './SettingsHomeMedia';
 
 interface Country {
   code: string;
@@ -826,6 +827,12 @@ function WebsiteFields({ value: w, onChange }: { value: WebsiteSettings; onChang
             </button>
           </div>
         )}
+      </div>
+      <SlidesEditor w={w} set={set} />
+      <GalleryEditor w={w} set={set} />
+      <LiveEditor w={w} set={set} />
+      <div className="hint" style={{ marginTop: 10 }}>
+        Uploaded pictures and videos go on the home page when you press <b>Save settings</b>.
       </div>
     </>
   );

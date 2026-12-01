@@ -35,6 +35,8 @@ export interface Board {
   totals: { matches: number; goals: number; players: number };
   rows: BoardRow[];
   me: BoardRow | null;
+  /** Staff only: players taken off the rankings. */
+  excluded?: { customerId: string; name: string; player: any; note: string | null }[];
   highlights: {
     biggestWin: { winner: any; loser: any; score: string; playedAt: string } | null;
     topScorer: { name: string; value: number } | null;
@@ -326,6 +328,9 @@ export interface MatchV {
   playedAt: string | null;
   scheduledAt: string | null;
   note: string | null;
+  /** Checked by staff. false = counts, but waits in "To check" (entered by a player or a score keeper). */
+  final?: boolean;
+  enteredById?: string | null;
 }
 
 export function ScoreLine({ m, onClick, highlightId }: { m: MatchV; onClick?(): void; highlightId?: string | null }) {
@@ -349,7 +354,7 @@ export function ScoreLine({ m, onClick, highlightId }: { m: MatchV; onClick?(): 
   );
 }
 
-export function ResultFeed({ items, highlightId, empty = 'No results yet' }: { items: MatchV[]; highlightId?: string | null; empty?: string }) {
+export function ResultFeed({ items, highlightId, empty = 'No results yet', staff }: { items: MatchV[]; highlightId?: string | null; empty?: string; staff?: boolean }) {
   if (!items.length) return <div className="empty-inline">{empty}</div>;
   return (
     <div className="cx-feed">
@@ -366,6 +371,7 @@ export function ResultFeed({ items, highlightId, empty = 'No results yet' }: { i
             <span className="cx-feed-when dim">
               {m.stage !== 'friendly' ? `${m.stage === 'third_place' ? '3rd place' : m.stage === 'knockout' ? 'Knockout' : m.groupName ? `Group ${m.groupName}` : 'League'} · ` : ''}
               {m.playedAt ? new Date(m.playedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : ''}
+              {staff && m.final === false && <span style={{ color: 'var(--warning, #d97706)', fontWeight: 700 }}> · to check</span>}
             </span>
           </div>
         );

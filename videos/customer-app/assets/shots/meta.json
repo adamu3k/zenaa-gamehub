@@ -1,0 +1,823 @@
+{
+ "open-1": {
+  "tap": null,
+  "ring": null,
+  "full": true,
+  "h": 6509
+ },
+ "open-2": {
+  "tap": {
+   "x": 16,
+   "y": 298,
+   "w": 358,
+   "h": 324
+  },
+  "ring": null,
+  "full": false
+ },
+ "open-3": {
+  "tap": null,
+  "ring": null,
+  "full": false
+ },
+ "android-1": {
+  "tap": {
+   "x": 284,
+   "y": 169,
+   "w": 77,
+   "h": 40
+  },
+  "ring": null,
+  "full": false
+ },
+ "android-2": {
+  "tap": null,
+  "ring": null,
+  "full": false
+ },
+ "ios-1": {
+  "tap": {
+   "x": 284,
+   "y": 169,
+   "w": 77,
+   "h": 40
+  },
+  "ring": null,
+  "full": false
+ },
+ "ios-2": {
+  "tap": null,
+  "ring": null,
+  "full": false
+ },
+ "signup-1": {
+  "tap": {
+   "x": 118,
+   "y": 275,
+   "w": 117,
+   "h": 64
+  },
+  "ring": null,
+  "full": false
+ },
+ "signup-2": {
+  "tap": null,
+  "ring": {
+   "x": 45,
+   "y": 250,
+   "w": 300,
+   "h": 62
+  },
+  "full": false
+ },
+ "signup-3": {
+  "tap": null,
+  "ring": {
+   "x": 45,
+   "y": 330,
+   "w": 300,
+   "h": 86
+  },
+  "full": false
+ },
+ "signup-4": {
+  "tap": {
+   "x": 45,
+   "y": 679,
+   "w": 300,
+   "h": 36
+  },
+  "ring": null,
+  "full": false
+ },
+ "signup-5": {
+  "tap": null,
+  "ring": null,
+  "full": false
+ },
+ "login-1": {
+  "tap": null,
+  "ring": {
+   "x": 45,
+   "y": 357,
+   "w": 300,
+   "h": 62
+  },
+  "full": false
+ },
+ "login-2": {
+  "tap": {
+   "x": 45,
+   "y": 571,
+   "w": 300,
+   "h": 36
+  },
+  "ring": null,
+  "full": false
+ },
+ "login-3": {
+  "tap": null,
+  "ring": null,
+  "full": false
+ },
+ "code-1": {
+  "tap": {
+   "x": 239,
+   "y": 275,
+   "w": 106,
+   "h": 64
+  },
+  "ring": null,
+  "full": false
+ },
+ "code-2": {
+  "tap": {
+   "x": 45,
+   "y": 675,
+   "w": 300,
+   "h": 36
+  },
+  "ring": {
+   "x": 45,
+   "y": 411,
+   "w": 300,
+   "h": 62
+  },
+  "full": false
+ },
+ "code-3": {
+  "tap": null,
+  "ring": null,
+  "full": false
+ },
+ "home-1": {
+  "tap": null,
+  "ring": null,
+  "full": true,
+  "h": 2590
+ },
+ "home-2": {
+  "tap": null,
+  "ring": null,
+  "full": false
+ },
+ "profile-1": {
+  "tap": null,
+  "ring": null,
+  "full": true,
+  "h": 1689
+ },
+ "profile-2": {
+  "tap": null,
+  "ring": {
+   "x": 33,
+   "y": 379,
+   "w": 324,
+   "h": 86
+  },
+  "full": false
+ },
+ "profile-3": {
+  "tap": {
+   "x": 119,
+   "y": 319,
+   "w": 238,
+   "h": 40
+  },
+  "ring": null,
+  "full": false
+ },
+ "book-0": {
+  "tap": {
+   "x": 109,
+   "y": 402,
+   "w": 107,
+   "h": 40
+  },
+  "ring": null,
+  "full": false
+ },
+ "book-1": {
+  "tap": {
+   "x": 160,
+   "y": 126,
+   "w": 99,
+   "h": 40
+  },
+  "ring": null,
+  "full": false
+ },
+ "book-2": {
+  "tap": null,
+  "ring": {
+   "x": 33,
+   "y": 230,
+   "w": 324,
+   "h": 62
+  },
+  "full": false
+ },
+ "book-3": {
+  "tap": null,
+  "ring": {
+   "x": 33,
+   "y": 306,
+   "w": 324,
+   "h": 62
+  },
+  "full": false
+ },
+ "book-4": {
+  "tap": null,
+  "ring": {
+   "x": 33,
+   "y": 382,
+   "w": 324,
+   "h": 62
+  },
+  "full": false
+ },
+ "book-5": {
+  "tap": {
+   "x": 33,
+   "y": 386,
+   "w": 324,
+   "h": 99
+  },
+  "ring": null,
+  "full": false
+ },
+ "book-6": {
+  "tap": null,
+  "ring": {
+   "x": 33,
+   "y": 373,
+   "w": 324,
+   "h": 99
+  },
+  "full": false
+ },
+ "book-7": {
+  "tap": null,
+  "ring": {
+   "x": 33,
+   "y": 377,
+   "w": 324,
+   "h": 91
+  },
+  "full": false
+ },
+ "book-7b": {
+  "tap": null,
+  "ring": {
+   "x": 33,
+   "y": 412,
+   "w": 324,
+   "h": 73
+  },
+  "full": false
+ },
+ "book-8": {
+  "tap": {
+   "x": 33,
+   "y": 377,
+   "w": 324,
+   "h": 91
+  },
+  "ring": null,
+  "full": false
+ },
+ "book-9": {
+  "tap": {
+   "x": 33,
+   "y": 575,
+   "w": 295,
+   "h": 40
+  },
+  "ring": null,
+  "full": false
+ },
+ "book-10": {
+  "tap": null,
+  "ring": {
+   "x": 33,
+   "y": 126,
+   "w": 324,
+   "h": 143
+  },
+  "full": false
+ },
+ "book-11": {
+  "tap": null,
+  "ring": {
+   "x": 15,
+   "y": 657,
+   "w": 360,
+   "h": 96
+  },
+  "full": false
+ },
+ "now-1": {
+  "tap": {
+   "x": 33,
+   "y": 126,
+   "w": 117,
+   "h": 40
+  },
+  "ring": null,
+  "full": false
+ },
+ "now-2": {
+  "tap": null,
+  "ring": {
+   "x": 33,
+   "y": 230,
+   "w": 324,
+   "h": 36
+  },
+  "full": false
+ },
+ "now-3": {
+  "tap": {
+   "x": 33,
+   "y": 373,
+   "w": 324,
+   "h": 99
+  },
+  "ring": null,
+  "full": false
+ },
+ "now-4": {
+  "tap": {
+   "x": 33,
+   "y": 534,
+   "w": 192,
+   "h": 40
+  },
+  "ring": null,
+  "full": false
+ },
+ "mybook-1": {
+  "tap": null,
+  "ring": {
+   "x": 14,
+   "y": 338,
+   "w": 362,
+   "h": 167
+  },
+  "full": false
+ },
+ "mybook-2": {
+  "tap": null,
+  "ring": {
+   "x": 15,
+   "y": 527,
+   "w": 360,
+   "h": 96
+  },
+  "full": false
+ },
+ "saved-1": {
+  "tap": null,
+  "ring": {
+   "x": 14,
+   "y": 255,
+   "w": 362,
+   "h": 141
+  },
+  "full": false
+ },
+ "saved-2": {
+  "tap": null,
+  "ring": {
+   "x": 14,
+   "y": 296,
+   "w": 362,
+   "h": 253
+  },
+  "full": false
+ },
+ "play-1": {
+  "tap": {
+   "x": 248,
+   "y": 305,
+   "w": 109,
+   "h": 40
+  },
+  "ring": null,
+  "full": false
+ },
+ "play-2": {
+  "tap": null,
+  "ring": null,
+  "full": false
+ },
+ "play-3": {
+  "tap": {
+   "x": 37,
+   "y": 387,
+   "w": 316,
+   "h": 73
+  },
+  "ring": null,
+  "full": false
+ },
+ "play-4": {
+  "tap": {
+   "x": 271,
+   "y": 750,
+   "w": 82,
+   "h": 40
+  },
+  "ring": null,
+  "full": false
+ },
+ "live-1": {
+  "tap": null,
+  "ring": {
+   "x": 14,
+   "y": 255,
+   "w": 362,
+   "h": 171
+  },
+  "full": false
+ },
+ "live-2": {
+  "tap": {
+   "x": 33,
+   "y": 366,
+   "w": 89,
+   "h": 40
+  },
+  "ring": null,
+  "full": false
+ },
+ "live-3": {
+  "tap": {
+   "x": 33,
+   "y": 366,
+   "w": 110,
+   "h": 40
+  },
+  "ring": null,
+  "full": false
+ },
+ "wallet-1": {
+  "tap": null,
+  "ring": null,
+  "full": true,
+  "h": 1662
+ },
+ "wallet-2": {
+  "tap": null,
+  "ring": {
+   "x": 14,
+   "y": 353,
+   "w": 362,
+   "h": 139
+  },
+  "full": false
+ },
+ "wallet-3": {
+  "tap": null,
+  "ring": {
+   "x": 14,
+   "y": 73,
+   "w": 362,
+   "h": 387
+  },
+  "full": false
+ },
+ "momo-1": {
+  "tap": {
+   "x": 33,
+   "y": 199,
+   "w": 94,
+   "h": 40
+  },
+  "ring": null,
+  "full": false
+ },
+ "momo-2": {
+  "tap": {
+   "x": 33,
+   "y": 401,
+   "w": 324,
+   "h": 40
+  },
+  "ring": {
+   "x": 123,
+   "y": 251,
+   "w": 80,
+   "h": 40
+  },
+  "full": false
+ },
+ "momo-3": {
+  "tap": null,
+  "ring": null,
+  "full": false
+ },
+ "momo-4": {
+  "tap": null,
+  "ring": {
+   "x": 33,
+   "y": 352,
+   "w": 324,
+   "h": 140
+  },
+  "full": false
+ },
+ "momo-5": {
+  "tap": null,
+  "ring": null,
+  "full": false
+ },
+ "points-1": {
+  "tap": null,
+  "ring": {
+   "x": 14,
+   "y": 327,
+   "w": 362,
+   "h": 191
+  },
+  "full": false
+ },
+ "rewards-1": {
+  "tap": null,
+  "ring": null,
+  "full": true,
+  "h": 978
+ },
+ "rewards-2": {
+  "tap": {
+   "x": 79,
+   "y": 333,
+   "w": 126,
+   "h": 40
+  },
+  "ring": null,
+  "full": false
+ },
+ "rewards-3": {
+  "tap": null,
+  "ring": {
+   "x": 14,
+   "y": 344,
+   "w": 362,
+   "h": 157
+  },
+  "full": false
+ },
+ "rewards-4": {
+  "tap": {
+   "x": 276,
+   "y": 402,
+   "w": 82,
+   "h": 40
+  },
+  "ring": null,
+  "full": false
+ },
+ "rewards-5": {
+  "tap": null,
+  "ring": {
+   "x": 14,
+   "y": 330,
+   "w": 362,
+   "h": 185
+  },
+  "full": false
+ },
+ "pkg-1": {
+  "tap": null,
+  "ring": {
+   "x": 14,
+   "y": 465,
+   "w": 362,
+   "h": 289
+  },
+  "full": false
+ },
+ "ranks-1": {
+  "tap": null,
+  "ring": null,
+  "full": true,
+  "h": 2555
+ },
+ "ranks-2": {
+  "tap": null,
+  "ring": null,
+  "full": false
+ },
+ "ranks-3": {
+  "tap": null,
+  "ring": {
+   "x": 14,
+   "y": 325,
+   "w": 362,
+   "h": 195
+  },
+  "full": false
+ },
+ "cups-1": {
+  "tap": {
+   "x": 14,
+   "y": 337,
+   "w": 362,
+   "h": 151
+  },
+  "ring": null,
+  "full": false
+ },
+ "cups-2": {
+  "tap": null,
+  "ring": null,
+  "full": true,
+  "h": 844
+ },
+ "cups-3": {
+  "tap": {
+   "x": 29,
+   "y": 211,
+   "w": 124,
+   "h": 40
+  },
+  "ring": null,
+  "full": false
+ },
+ "cups-4": {
+  "tap": null,
+  "ring": null,
+  "full": false
+ },
+ "cups-5": {
+  "tap": null,
+  "ring": null,
+  "full": true,
+  "h": 1236
+ },
+ "cups-6": {
+  "tap": null,
+  "ring": null,
+  "full": false
+ },
+ "match-1": {
+  "tap": null,
+  "ring": null,
+  "full": true,
+  "h": 2909
+ },
+ "match-2": {
+  "tap": null,
+  "ring": {
+   "x": 14,
+   "y": 211,
+   "w": 362,
+   "h": 421
+  },
+  "full": false
+ },
+ "match-3": {
+  "tap": {
+   "x": 33,
+   "y": 402,
+   "w": 157,
+   "h": 40
+  },
+  "ring": null,
+  "full": false
+ },
+ "match-4": {
+  "tap": null,
+  "ring": {
+   "x": 14,
+   "y": 307,
+   "w": 362,
+   "h": 230
+  },
+  "full": false
+ },
+ "chat-1": {
+  "tap": null,
+  "ring": null,
+  "full": true,
+  "h": 1017
+ },
+ "chat-2": {
+  "tap": {
+   "x": 21,
+   "y": 126,
+   "w": 348,
+   "h": 59
+  },
+  "ring": null,
+  "full": false
+ },
+ "chat-3": {
+  "tap": null,
+  "ring": null,
+  "full": false
+ },
+ "news-1": {
+  "tap": null,
+  "ring": null,
+  "full": true,
+  "h": 932
+ },
+ "notif-1": {
+  "tap": {
+   "x": 33,
+   "y": 191,
+   "w": 183,
+   "h": 40
+  },
+  "ring": null,
+  "full": false
+ },
+ "more-1": {
+  "tap": {
+   "x": 14,
+   "y": 693,
+   "w": 362,
+   "h": 40
+  },
+  "ring": null,
+  "full": false
+ },
+ "more-2": {
+  "tap": null,
+  "ring": {
+   "x": 14,
+   "y": 608,
+   "w": 362,
+   "h": 71
+  },
+  "full": false
+ },
+ "more-3": {
+  "tap": null,
+  "ring": {
+   "x": 14,
+   "y": 608,
+   "w": 362,
+   "h": 71
+  },
+  "full": false
+ },
+ "light-1": {
+  "tap": null,
+  "ring": null,
+  "full": false
+ },
+ "owe-1": {
+  "tap": null,
+  "ring": {
+   "x": 14,
+   "y": 305,
+   "w": 362,
+   "h": 235
+  },
+  "full": false
+ },
+ "owe-2": {
+  "tap": {
+   "x": 33,
+   "y": 402,
+   "w": 210,
+   "h": 40
+  },
+  "ring": null,
+  "full": false
+ },
+ "owe-3": {
+  "tap": {
+   "x": 33,
+   "y": 402,
+   "w": 130,
+   "h": 40
+  },
+  "ring": null,
+  "full": false
+ },
+ "owe-4": {
+  "tap": null,
+  "ring": {
+   "x": 14,
+   "y": 96,
+   "w": 362,
+   "h": 653
+  },
+  "full": false
+ },
+ "owe-5": {
+  "tap": null,
+  "ring": {
+   "x": 14,
+   "y": 314,
+   "w": 362,
+   "h": 216
+  },
+  "full": false
+ }
+}

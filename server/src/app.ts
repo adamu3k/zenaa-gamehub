@@ -29,6 +29,7 @@ import { promotionRoutes } from './routes/promotions.js';
 import { sessionRoutes } from './routes/sessions.js';
 import { stationRoutes } from './routes/stations.js';
 import { socialRoutes } from './routes/social.js';
+import { siteRoutes } from './routes/site.js';
 
 export interface BuildOptions {
   jwtSecret: string;
@@ -90,6 +91,7 @@ export async function buildApp(ctx: Ctx, opts: BuildOptions): Promise<FastifyIns
   await financeRoutes(app, ctx);
   await systemRoutes(app, ctx);
   await socialRoutes(app, ctx);
+  await siteRoutes(app, ctx);
   await docsRoutes(app);
   await cleanupRoutes(app, ctx);
 

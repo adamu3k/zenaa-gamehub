@@ -437,3 +437,25 @@ html.heading-display h3 { font-family: inherit; }
   .social-stage canvas { max-height: 60vh; width: auto; max-width: 100%; margin: 0 auto; display: block; }
   .tpl-pick { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); max-height: 340px; }
 }
+
+/* Settings → Public home page: banners, gallery, live (SettingsHomeMedia.tsx) */
+.hm-card { display: grid; gap: 12px; margin-top: 18px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2, transparent); }
+.hm-card h3 { margin: 0; display: flex; align-items: center; gap: 8px; }
+.hm-item { display: grid; gap: 10px; padding: 12px; border: 1px dashed var(--border); border-radius: var(--radius-sm); }
+.hm-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.hm-pick { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.hm-thumb { width: 96px; height: 60px; flex: none; border-radius: 8px; overflow: hidden; background: var(--surface-3, rgba(127, 127, 127, 0.12)); display: grid; place-items: center; color: var(--text-muted); }
+.hm-thumb img, .hm-thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.hm-tile { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); align-content: start; }
+.hm-tile .toolbar { flex-wrap: wrap; }
+.hm-tile-img { position: relative; aspect-ratio: 4 / 3; border-radius: 6px; overflow: hidden; background: var(--surface-3, rgba(127, 127, 127, 0.12)); display: grid; place-items: center; color: var(--text-muted); }
+.hm-tile-img img, .hm-tile-img video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hm-badge { position: absolute; left: 6px; top: 6px; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: rgba(0, 0, 0, 0.65); color: #fff; }
+@media (max-width: 700px) { .hm-two { grid-template-columns: 1fr; } .hm-card { padding: 12px; } }
+
+/* Leaderboard → Match history */
+.hist-row { width: 100%; text-align: left; cursor: pointer; background: none; border: 0; border-bottom: 1px solid var(--border); color: inherit; font: inherit; }
+.hist-row:hover { background: var(--surface-2); }
+.hist-win { color: var(--success, #16a34a); }
+.badge.hist-check { background: var(--warning, #d97706); color: #fff; }

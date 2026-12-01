@@ -5,6 +5,7 @@ import { Link, NavLink, useNavigate, useSearchParams } from 'react-router-dom';
 import { Avatar } from '../competitions/ui';
 import { ErrorBox } from '../components/ui';
 import { formatDateTime, formatTime } from '../lib/format';
+import { ThemeToggle } from '../lib/theme';
 import { SOCIALS } from './PortalExtras';
 import { pget, ppost } from './portal-api';
 import { PeopleFinder } from './PortalPlay';
@@ -464,6 +465,10 @@ export function MorePage({ items, onSignOut }: { items: { to: string; label: str
             {n.badge}
           </NavLink>
         ))}
+      </div>
+      <div className="card card-pad" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <strong style={{ flex: 1 }}>Light or dark</strong>
+        <ThemeToggle />
       </div>
       <button className="btn" onClick={onSignOut}>
         Sign out

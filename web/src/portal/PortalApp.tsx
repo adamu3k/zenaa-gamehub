@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, Gamepad2, Gift, Home, LayoutGrid, LogOut, Medal, Megaphone, MessagesSquare, Swords, Trophy, User, Wallet, Zap } from 'lucide-react';
+import { CalendarDays, ClipboardPen, Gamepad2, Gift, Home, LayoutGrid, LogOut, Medal, Megaphone, MessagesSquare, Swords, Trophy, User, Wallet, Zap } from 'lucide-react';
 import { MorePage, PortalChat, PortalRewards, RewardsTeaser, useChatUnread } from './PortalCommunity';
 import { MomoTopup, NewsFeed, NewsPreview } from './PortalExtras';
 import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
@@ -10,6 +10,7 @@ import { ThemeToggle } from '../lib/theme';
 import { getPortalToken, onPortalSignedOut, papi, pdel, pget, ppatch, ppost, setPortalToken } from './portal-api';
 import { InstallButton, isStandalone, setupPwa } from '../lib/pwa';
 import { Avatar } from '../competitions/ui';
+import { PortalScoreKeeper } from './PortalScoreKeeper';
 import { CompeteTeaser, PortalFindMatch, PortalLeaderboard, PortalTournament, PortalTournaments } from './PortalCompete';
 import { BookingActions, BookingPayChoice, MainBalance, MyPlayCard, NotificationsCard, PayOwedCard, SavedTimeCard } from './PortalPlay';
 
@@ -299,6 +300,7 @@ function Signed() {
     ...(info.rewardsEnabled ? [{ to: '/portal/rewards', label: 'Rewards', icon: Gift, end: false }] : []),
     { to: '/portal/wallet', label: 'Wallet', icon: Wallet, end: false },
     { to: '/portal/profile', label: 'Profile', icon: User, end: false },
+    ...(me.data?.scoreKeeper ? [{ to: '/portal/scores', label: 'Score keeper', icon: ClipboardPen, end: false }] : []),
   ];
   // Phones: four main destinations in a bottom tab bar, then "More" with everything; wallet & profile also sit in the top bar.
   const bottom = [
@@ -318,7 +320,10 @@ function Signed() {
         <span className="hide-sm">
           <InstallButton compact />
         </span>
-        <ThemeToggle />
+        {/* Phones: no room next to the wallet and avatar — the theme switch is on the More page. */}
+        <span className="hide-sm">
+          <ThemeToggle />
+        </span>
         {me.data && (
           <Link to="/portal/profile" aria-label="Profile" title="Profile" style={{ display: 'flex' }}>
             <Avatar name={me.data.gamertag || me.data.fullName} src={me.data?.avatarUrl} size={32} />
@@ -352,6 +357,7 @@ function Signed() {
             {info.rewardsEnabled && <Route path="portal/rewards" element={<PortalRewards money={money} />} />}
             <Route path="portal/more" element={<MorePage items={nav.filter((n) => n.to !== '/portal')} onSignOut={signOut} />} />
             <Route path="portal/profile" element={<ProfilePage me={me.data} />} />
+            {me.data?.scoreKeeper && <Route path="portal/scores" element={<PortalScoreKeeper />} />}
             <Route path="*" element={<Navigate to="/portal" replace />} />
           </Routes>
         )}

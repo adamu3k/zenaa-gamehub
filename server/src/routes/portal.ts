@@ -220,6 +220,7 @@ export async function portalRoutes(app: FastifyInstance, ctx: Ctx) {
       psnId: c.psnId,
       eaId: c.eaId,
       leaderboardHidden: c.leaderboardHidden,
+      scoreKeeper: c.scoreKeeper,
       avatarUrl: avatarUrl(c.id, c.avatarAt),
       sessions: recent.map(({ s, stationName }) => ({
         id: s.id,

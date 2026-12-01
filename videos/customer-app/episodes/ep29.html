@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en" data-resolution="portrait">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1080, height=1920" />
+<title>ZENAA · Customer app · Part 29 · Find a match</title>
+<script src="assets/gsap.min.js"></script>
+<style>
+@font-face { font-family: 'Anton'; src: url('assets/fonts/anton.woff2') format('woff2'); font-display: block; }
+:root { --bg:#050817; --navy:#041568; --blue:#1d44f9; --pop:#ccf02a; --violet:#7c5cff; --ink:#eef1ff; --muted:#9aa3c7; }
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body { width:1080px; height:1920px; overflow:hidden; background:var(--bg); }
+#root { position:relative; width:1080px; height:1920px; overflow:hidden; font-family:'Segoe UI', system-ui, sans-serif; color:var(--ink); }
+.full { position:absolute; inset:0; }
+#bg { background: radial-gradient(130% 80% at 50% 0%, #0c1a6b 0%, transparent 60%), linear-gradient(180deg, #050817 0%, #070c26 100%); }
+.blob { position:absolute; border-radius:50%; filter:blur(120px); opacity:.55; }
+#blobA { width:760px; height:760px; left:-220px; top:120px; background:var(--blue); }
+#blobB { width:680px; height:680px; right:-240px; top:1100px; background:var(--violet); opacity:.42; }
+#grid { position:absolute; inset:0; background-image: linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px); background-size: 72px 72px; -webkit-mask-image: radial-gradient(80% 60% at 50% 45%, #000 30%, transparent 100%); }
+#bigNum { position:absolute; right:-60px; top:560px; font-family:Anton; font-size:980px; line-height:1; color:transparent; -webkit-text-stroke:3px rgba(204,240,42,.07); }
+.stripe { position:absolute; left:-200px; width:1500px; height:16px; background:var(--pop); transform:rotate(-8deg); opacity:.9; }
+/* intro */
+#intro { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:26px; text-align:center; }
+#iGlow { position:absolute; left:50%; top:610px; width:640px; height:640px; margin:-320px 0 0 -320px; border-radius:50%; background: radial-gradient(circle, rgba(29,68,249,.75) 0%, rgba(29,68,249,0) 65%); }
+#iLogo { width:420px; position:relative; filter: drop-shadow(0 24px 50px rgba(0,0,0,.55)); }
+#iBrand { font-family:Anton; font-size:96px; letter-spacing:6px; color:#fff; perspective:600px; position:relative; }
+#iBrand .ch { display:inline-block; }
+#iBrand .ch:nth-child(-n+5) { color:var(--pop); }
+#iBrand .sp { width:30px; }
+#iBar { width:520px; height:10px; background:var(--pop); border-radius:5px; transform-origin:left center; }
+#iPart { font-family:Anton; font-size:44px; letter-spacing:4px; background:var(--blue); color:#fff; padding:10px 34px; border-radius:999px; box-shadow:0 10px 30px rgba(29,68,249,.5); }
+#iTitle { font-family:Anton; font-size:128px; line-height:1.02; max-width:960px; color:#fff; text-transform:uppercase; }
+#iTitle .w { display:inline-block; margin:0 12px; }
+#iSeries { font-size:30px; letter-spacing:8px; color:var(--muted); text-transform:uppercase; font-weight:600; }
+/* main */
+#head { position:absolute; left:60px; right:60px; top:58px; }
+#head .row { display:flex; align-items:center; gap:18px; }
+#head img { height:64px; }
+#head .brand { font-family:Anton; font-size:34px; letter-spacing:3px; }
+#head .brand b { color:var(--pop); font-weight:400; }
+#head .chip { margin-left:auto; font-family:Anton; font-size:28px; letter-spacing:2px; background:rgba(204,240,42,.14); border:2px solid var(--pop); color:var(--pop); padding:6px 20px; border-radius:999px; }
+#head h1 { margin-top:22px; font-family:Anton; font-weight:400; font-size:58px; line-height:1.05; text-transform:uppercase; letter-spacing:1px; white-space:nowrap; }
+#caps { position:absolute; left:60px; right:60px; top:262px; height:180px; }
+.cap { position:absolute; left:0; right:0; top:0; display:flex; gap:22px; align-items:center; opacity:0; background:rgba(14,21,56,.78); border:2px solid rgba(255,255,255,.1); border-radius:30px; padding:20px 26px; min-height:150px; box-shadow:0 20px 40px rgba(0,0,0,.35); }
+.cap .num { flex:none; width:84px; height:84px; border-radius:24px; background:var(--pop); color:#0b1236; font-family:Anton; font-size:52px; display:flex; align-items:center; justify-content:center; }
+.cap .txt { font-size:46px; font-weight:800; line-height:1.12; letter-spacing:-.5px; }
+#cam { position:absolute; inset:0; }
+#phone { position:absolute; left:244px; top:470px; width:592px; height:1278px; border-radius:72px; background:linear-gradient(145deg,#2a2f45,#0d0f18); padding:16px; box-shadow: 0 0 0 3px rgba(255,255,255,.08), 0 60px 120px rgba(0,0,0,.6), 0 0 120px rgba(29,68,249,.35); }
+#phone .inner { position:relative; width:560px; height:1246px; border-radius:58px; overflow:hidden; background:#0b0d12; }
+#phone .stat { height:34px; display:flex; align-items:center; justify-content:space-between; padding:0 44px; font-size:19px; font-weight:700; color:#fff; background:#0d1020; }
+#phone .stat .cut { position:absolute; left:50%; top:9px; width:18px; height:18px; margin-left:-9px; border-radius:50%; background:#000; box-shadow:0 0 0 3px #1b1f30; }
+#phone .stat .ico { display:flex; gap:8px; align-items:center; }
+#phone .bat { width:30px; height:15px; border:2px solid #fff; border-radius:4px; position:relative; }
+#phone .bat:after { content:''; position:absolute; left:2px; top:2px; bottom:2px; width:70%; background:#fff; border-radius:1px; }
+.screen { position:absolute; left:0; top:34px; width:560px; height:1212px; overflow:hidden; }
+.ui { position:absolute; left:0; top:0; width:390px; height:844px; transform:scale(1.435897435897436); transform-origin:0 0; }
+.layer { position:absolute; inset:0; overflow:hidden; }
+.scroller { position:absolute; left:0; top:0; width:390px; }
+.ring { position:absolute; border:3px solid var(--pop); border-radius:14px; box-shadow:0 0 0 4px rgba(204,240,42,.22), 0 0 26px rgba(204,240,42,.55); opacity:0; pointer-events:none; }
+.press { position:absolute; background:#fff; border-radius:12px; opacity:0; }
+.finger { position:absolute; width:46px; height:46px; border-radius:50%; background:rgba(255,255,255,.42); border:3px solid #fff; box-shadow:0 6px 18px rgba(0,0,0,.45); opacity:0; }
+.ripple { position:absolute; width:52px; height:52px; border-radius:50%; border:4px solid var(--pop); opacity:0; }
+#foot { position:absolute; left:60px; right:60px; bottom:54px; display:flex; align-items:center; justify-content:space-between; }
+#dots { display:flex; gap:10px; align-items:center; }
+#dots i { display:block; width:14px; height:14px; border-radius:8px; background:rgba(255,255,255,.22); }
+#foot .site { font-size:30px; font-weight:700; letter-spacing:.5px; color:#fff; opacity:.85; }
+#foot .site b { color:var(--pop); }
+/* outro */
+#outro { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:34px; }
+#oCheck { width:220px; height:220px; border-radius:50%; background:var(--pop); display:flex; align-items:center; justify-content:center; box-shadow:0 0 0 22px rgba(204,240,42,.15), 0 0 90px rgba(204,240,42,.5); }
+#oCheck path { stroke-dasharray:120; }
+#oDone { font-family:Anton; font-size:120px; letter-spacing:2px; }
+#oNext { max-width:900px; }
+#oNext .k { font-size:30px; letter-spacing:8px; color:var(--pop); font-weight:800; }
+#oNext .t { margin-top:12px; font-family:Anton; font-size:66px; line-height:1.08; text-transform:uppercase; }
+#oSite { font-size:40px; font-weight:800; background:var(--blue); border-radius:999px; padding:18px 44px; box-shadow:0 14px 40px rgba(29,68,249,.5); }
+#oLogo { height:96px; margin-top:16px; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="18.852" data-width="1080" data-height="1920" data-fps="30">
+  <div id="bg" class="clip full" data-start="0" data-duration="18.852" data-track-index="0">
+    <div class="blob" id="blobA"></div><div class="blob" id="blobB"></div>
+    <div id="grid"></div>
+    <div id="bigNum">29</div>
+    <div class="stripe" style="top:1700px;opacity:.12"></div>
+  </div>
+
+  <div id="intro" class="clip full" data-start="0" data-duration="3.52" data-track-index="1">
+    <div id="iGlow"></div>
+    <img id="iLogo" src="assets/brand/logo-mark.png" alt="" />
+    <div id="iBrand"><span class="ch">Z</span><span class="ch">E</span><span class="ch">N</span><span class="ch">A</span><span class="ch">A</span><span class="ch sp"> </span><span class="ch">M</span><span class="ch">E</span><span class="ch">G</span><span class="ch">A</span><span class="ch sp"> </span><span class="ch">G</span><span class="ch">A</span><span class="ch">M</span><span class="ch">E</span><span class="ch">S</span></div>
+    <div id="iBar"></div>
+    <div id="iPart">PART 29</div>
+    <div id="iTitle"><span class="w">FIND</span> <span class="w">A</span> <span class="w">MATCH</span></div>
+    <div id="iSeries">Customer app · how-to</div>
+  </div>
+
+  <div id="main" class="clip full" data-start="3.07" data-duration="12.874" data-track-index="2">
+    <div id="head">
+      <div class="row"><img src="assets/brand/logo-mark.png" alt="" /><div class="brand"><b>ZENAA</b> MEGA GAMES</div><div class="chip">PART 29 / 32</div></div>
+      <h1>Find a match</h1>
+    </div>
+    <div id="caps"><div class="cap" id="C0"><div class="num">1</div><div class="txt">Where and when you want to play</div></div><div class="cap" id="C1"><div class="num">2</div><div class="txt">Tap Find me a match</div></div><div class="cap" id="C2"><div class="num">3</div><div class="txt">Or accept someone already looking</div></div></div>
+    <div id="cam">
+      <div id="phone"><div class="inner">
+        <div class="stat"><span>17:30</span><span class="cut"></span><span class="ico"><span>▂▄▆</span><span>●</span><span class="bat"></span></span></div>
+        <div class="screen"><div class="ui">
+          <div class="layer" id="L0" style="opacity:0"><div class="scroller"><img src="assets/shots/match-2.png" style="width:390px;height:844px;display:block"></div></div><div class="layer" id="L1" style="opacity:0"><div class="scroller"><img src="assets/shots/match-3.png" style="width:390px;height:844px;display:block"></div></div><div class="layer" id="L2" style="opacity:0"><div class="scroller"><img src="assets/shots/match-4.png" style="width:390px;height:844px;display:block"></div></div>
+          <div class="ring" id="R0" style="left:9px;top:206px;width:372px;height:431px"></div>
+          <div class="press" id="P1" style="left:33px;top:402px;width:157px;height:40px"></div><div class="ripple" id="Q1" style="left:85.5px;top:396px"></div><div class="finger" id="F1" style="left:88.5px;top:399px"></div>
+          <div class="ring" id="R2" style="left:9px;top:302px;width:372px;height:240px"></div>
+        </div></div>
+      </div></div>
+    </div>
+    <div id="foot"><div id="dots"><i id="D0"></i><i id="D1"></i><i id="D2"></i></div><div class="site"><b>▶</b> zenaamegagames.online</div></div>
+  </div>
+
+  <div id="outro" class="clip full" data-start="15.144" data-duration="3.708" data-track-index="1">
+    <div id="oCheck"><svg width="120" height="120" viewBox="0 0 120 120"><path d="M28 62 L52 86 L94 36" fill="none" stroke="#0b1236" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <div id="oDone">THAT’S IT!</div>
+    <div id="oNext"><div class="k">NEXT · PART 30</div><div class="t">Chat</div></div>
+    <div id="oSite">zenaamegagames.online</div>
+    <img id="oLogo" src="assets/brand/logo-mark.png" alt="" />
+  </div>
+
+    <audio id="A0" src="assets/vo/109a9c42da5fca92.mp3" data-start="0.5" data-duration="2.52" data-volume="1" data-track-index="3"></audio>
+    <audio id="A1" src="assets/sfx/whoosh.wav" data-start="0.05" data-duration="0.45" data-volume="0.5" data-track-index="4"></audio>
+    <audio id="A2" src="assets/sfx/whoosh.wav" data-start="3.07" data-duration="0.45" data-volume="0.45" data-track-index="5"></audio>
+    <audio id="A3" src="assets/vo/b29d714418a6b881.mp3" data-start="3.77" data-duration="3.624" data-volume="1" data-track-index="3"></audio>
+    <audio id="A4" src="assets/vo/e8665125131603e3.mp3" data-start="8.094" data-duration="1.56" data-volume="1" data-track-index="4"></audio>
+    <audio id="A5" src="assets/sfx/tap.wav" data-start="9.373" data-duration="0.06" data-volume="0.7" data-track-index="5"></audio>
+    <audio id="A6" src="assets/vo/97a39c6f0cf0afc2.mp3" data-start="10.354" data-duration="4.44" data-volume="1" data-track-index="3"></audio>
+    <audio id="A7" src="assets/sfx/whoosh.wav" data-start="15.144" data-duration="0.45" data-volume="0.45" data-track-index="4"></audio>
+    <audio id="A8" src="assets/sfx/ding.wav" data-start="15.594" data-duration="0.6" data-volume="0.5" data-track-index="5"></audio>
+    <audio id="A9" src="assets/vo/6084d344383fd857.mp3" data-start="15.844" data-duration="2.208" data-volume="1" data-track-index="3"></audio>
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  tl.set('#L0 .scroller',{y:0},0);
+  tl.set('#L0',{opacity:1},0);
+  tl.fromTo('#R0',{opacity:0,scale:1.18},{opacity:1,scale:1,duration:0.45,ease:'back.out(2.2)'},3.87);
+  tl.to('#R0',{opacity:0,duration:0.2},7.644);
+  tl.fromTo('#C0',{opacity:0,y:36},{opacity:1,y:0,duration:0.42,ease:'power3.out'},3.57);
+  tl.to('#C0',{opacity:0,y:-26,duration:0.25,ease:'power2.in'},7.724);
+  tl.to('#D0',{width:46,backgroundColor:'#ccf02a',duration:0.3},3.52);
+  tl.set('#L1 .scroller',{y:0},0);
+  tl.fromTo('#L1',{opacity:0,x:46},{opacity:1,x:0,duration:0.38,ease:'power3.out'},7.844);
+  tl.to('#L0',{opacity:0,duration:0.2},8.094);
+  tl.fromTo('#F1',{opacity:0,x:60,y:110,scale:1.25},{opacity:1,x:0,y:0,scale:1,duration:0.5,ease:'power3.out'},8.823);
+  tl.to('#F1',{scale:0.72,duration:0.09,ease:'power2.in'},9.373);
+  tl.to('#F1',{scale:1,duration:0.18,ease:'power2.out'},9.463);
+  tl.fromTo('#P1',{opacity:0},{opacity:0.32,duration:0.08,yoyo:true,repeat:1,immediateRender:false},9.373);
+  tl.fromTo('#Q1',{opacity:0.9,scale:0.3},{opacity:0,scale:2.4,duration:0.55,ease:'power2.out',immediateRender:false},9.373);
+  tl.to('#F1',{opacity:0,duration:0.2},9.954);
+  tl.fromTo('#C1',{opacity:0,y:36},{opacity:1,y:0,duration:0.42,ease:'power3.out'},7.894);
+  tl.to('#C1',{opacity:0,y:-26,duration:0.25,ease:'power2.in'},9.984);
+  tl.to('#D1',{width:46,backgroundColor:'#ccf02a',duration:0.3},7.844);
+  tl.to('#D0',{width:14,backgroundColor:'rgba(204,240,42,.55)',duration:0.3},7.844);
+  tl.set('#L2 .scroller',{y:0},0);
+  tl.fromTo('#L2',{opacity:0,x:46},{opacity:1,x:0,duration:0.38,ease:'power3.out'},10.104);
+  tl.to('#L1',{opacity:0,duration:0.2},10.354);
+  tl.fromTo('#R2',{opacity:0,scale:1.18},{opacity:1,scale:1,duration:0.45,ease:'back.out(2.2)'},10.454);
+  tl.to('#R2',{opacity:0,duration:0.2},15.044);
+  tl.fromTo('#C2',{opacity:0,y:36},{opacity:1,y:0,duration:0.42,ease:'power3.out'},10.154);
+  tl.to('#D2',{width:46,backgroundColor:'#ccf02a',duration:0.3},10.104);
+  tl.to('#D1',{width:14,backgroundColor:'rgba(204,240,42,.55)',duration:0.3},10.104);
+  tl.fromTo('#iLogo',{opacity:0,scale:0.2,rotation:-14},{opacity:1,scale:1,rotation:0,duration:0.7,ease:'back.out(1.8)'},0.1);
+  tl.fromTo('#iGlow',{opacity:0,scale:0.4},{opacity:1,scale:1.15,duration:1.2,ease:'power2.out'},0.15);
+  tl.fromTo('#iBrand .ch',{opacity:0,y:60,rotationX:-80},{opacity:1,y:0,rotationX:0,duration:0.5,stagger:0.035,ease:'back.out(2)'},0.45);
+  tl.fromTo('#iBar',{scaleX:0},{scaleX:1,duration:0.45,ease:'power3.inOut'},0.95);
+  tl.fromTo('#iPart',{opacity:0,y:30,scale:0.8},{opacity:1,y:0,scale:1,duration:0.4,ease:'back.out(2)'},1.1);
+  tl.fromTo('#iTitle .w',{opacity:0,y:80},{opacity:1,y:0,duration:0.5,stagger:0.07,ease:'power3.out'},1.25);
+  tl.fromTo('#iSeries',{opacity:0},{opacity:0.8,duration:0.4},1.5);
+  tl.to('#intro',{opacity:0,scale:0.92,duration:0.4,ease:'power2.in'},3.02);
+  tl.fromTo('#head',{opacity:0,y:-40},{opacity:1,y:0,duration:0.5,ease:'power3.out'},3.42);
+  tl.fromTo('#phone',{opacity:0,y:420,rotation:6},{opacity:1,y:0,rotation:0,duration:0.7,ease:'power3.out'},3.37);
+  tl.fromTo('#foot',{opacity:0},{opacity:1,duration:0.4},3.52);
+  tl.to('#phone',{y:260,opacity:0,scale:0.85,duration:0.55,ease:'power2.in'},15.144);
+  tl.to(['#head','#caps','#foot'],{opacity:0,duration:0.35},15.194);
+  tl.fromTo('#oCheck',{opacity:0,scale:0.2,rotation:-30},{opacity:1,scale:1,rotation:0,duration:0.55,ease:'back.out(2)'},15.544);
+  tl.fromTo('#oCheck path',{strokeDashoffset:120},{strokeDashoffset:0,duration:0.45,ease:'power2.out'},15.794);
+  tl.fromTo('#oDone',{opacity:0,y:50},{opacity:1,y:0,duration:0.45,ease:'power3.out'},15.744);
+  tl.fromTo('#oNext',{opacity:0,y:50},{opacity:1,y:0,duration:0.5,ease:'power3.out'},16.094);
+  tl.fromTo('#oSite',{opacity:0,scale:0.85},{opacity:1,scale:1,duration:0.45,ease:'back.out(2)'},16.444);
+  tl.fromTo('#oLogo',{opacity:0,y:20},{opacity:1,y:0,duration:0.4},16.644);
+  tl.fromTo('#blobA',{x:-80,y:-40},{x:120,y:160,duration:18.852,ease:'sine.inOut'},0);
+  tl.fromTo('#blobB',{x:60,y:80},{x:-140,y:-120,duration:18.852,ease:'sine.inOut'},0);
+  tl.fromTo('#bigNum',{x:40,rotation:-8},{x:-60,rotation:-4,duration:18.852,ease:'none'},0);
+  tl.fromTo('#grid',{backgroundPosition:'0px 0px'},{backgroundPosition:'0px 339px',duration:18.852,ease:'none'},0);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["main"] = tl;
+  tl.seek(0);
+</script>
+</body>
+</html>

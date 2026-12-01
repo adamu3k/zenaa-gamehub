@@ -3,13 +3,13 @@
  * Every result goes through recordResult(), so friendlies, Find-match games and tournament games all feed
  * the same leaderboard.
  */
-import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Actor, Ctx } from '../context.js';
 import type { DbOrTx } from '../db/index.js';
 import { customers, games, matches, posts, tournamentEntries, tournaments, type Prize } from '../db/schema.js';
 import { normalizePhone } from '../lib/countries.js';
-import { badRequest, conflict, notFound } from '../lib/errors.js';
+import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { audit } from '../services/audit.js';
 import { getSettings } from '../services/settings.js';
 import { postWallet } from '../services/wallet.js';
@@ -55,14 +55,31 @@ function decideWinner(m: MatchRow, game: { allowDraws: boolean }, r: ResultInput
   return { winnerId: null, walkover: false };
 }
 
-/** Records (or corrects) a result and moves the tournament on. Final for staff; portal reports use matchmaking. */
-export async function recordResult(ctx: Ctx, actor: Actor, matchId: string, raw: unknown) {
+/**
+ * A final (checked) result may only be changed by a rankings admin, or by the staff member who entered it.
+ * Score keepers can change their own entries until staff make them final.
+ */
+export function assertMayChange(actor: Actor, m: MatchRow, keeperId?: string | null) {
+  if (!m.verifiedAt) return;
+  if (keeperId || !actor.staffId) throw forbidden('This result is final — ask staff to change it');
+  if (actor.permissions && !actor.permissions.includes('competitions.admin') && m.recordedBy !== actor.staffId) {
+    throw forbidden('This result is final — only a rankings admin can change it');
+  }
+}
+
+/**
+ * Records (or corrects) a result and moves the tournament on.
+ * Staff results are final at once; results from players (confirmed reports) or score keepers count straight away
+ * but wait in "To check" until staff make them final.
+ */
+export async function recordResult(ctx: Ctx, actor: Actor, matchId: string, raw: unknown, opts: { keeperId?: string | null } = {}) {
   const r = ResultSchema.parse(raw);
   const out = await ctx.db.transaction(async (tx) => {
     const [m] = await tx.select().from(matches).where(eq(matches.id, matchId)).for('update');
     if (!m) throw notFound('Match');
     if (!m.homeId || !m.awayId) throw badRequest('Both players must be known before a result can be entered');
     if (m.status === 'cancelled') throw conflict('This match was cancelled');
+    if (m.status === 'completed') assertMayChange(actor, m, opts.keeperId);
     const [game] = await tx.select().from(games).where(eq(games.id, m.gameId));
     let t: TournamentRow | undefined;
     if (m.tournamentId) {
@@ -84,6 +101,9 @@ export async function recordResult(ctx: Ctx, actor: Actor, matchId: string, raw:
         status: 'completed',
         reportedBy: null,
         recordedBy: actor.staffId,
+        enteredBy: opts.keeperId ?? null,
+        verifiedAt: actor.staffId ? now : null,
+        verifiedBy: actor.staffId,
         playedAt: r.playedAt ? new Date(r.playedAt) : (m.playedAt ?? now),
         stationId: r.stationId ?? m.stationId,
         note: r.note ?? m.note,
@@ -95,6 +115,7 @@ export async function recordResult(ctx: Ctx, actor: Actor, matchId: string, raw:
     await audit(tx, actor, m.status === 'completed' ? 'match.correct' : 'match.result', { type: 'match', id: m.id }, {
       score: walkover ? 'walkover' : `${r.homeScore}-${r.awayScore}`,
       tournament: t?.name,
+      ...(opts.keeperId ? { scoreKeeper: opts.keeperId } : {}),
     });
     return saved;
   });
@@ -123,28 +144,211 @@ async function assertEditable(tx: DbOrTx, t: TournamentRow, m: MatchRow) {
 
 const maxRound = (ms: MatchRow[]) => Math.max(0, ...ms.filter((x) => x.stage === 'knockout').map((x) => x.round ?? 0));
 
-/** Clears a result (back to "to be played"), if nothing depends on it yet. */
-export async function clearResult(ctx: Ctx, actor: Actor, matchId: string) {
+/**
+ * Clears a result (back to "to be played"), if nothing depends on it yet.
+ * cascade (rankings admin): also clears the later results that depend on it — the next knockout rounds, or the whole
+ * knockout stage when a group result changes (it is drawn again once the groups are finished).
+ */
+export async function clearResult(ctx: Ctx, actor: Actor, matchId: string, opts: { cascade?: boolean } = {}) {
+  let cleared = 0;
   await ctx.db.transaction(async (tx) => {
     const [m] = await tx.select().from(matches).where(eq(matches.id, matchId)).for('update');
     if (!m) throw notFound('Match');
     if (m.status !== 'completed' && m.status !== 'pending_confirmation') throw badRequest('This match has no result to clear');
+    if (m.status === 'completed') assertMayChange(actor, m);
+    let t: TournamentRow | undefined;
     if (m.tournamentId) {
-      const [t] = await tx.select().from(tournaments).where(eq(tournaments.id, m.tournamentId));
-      if (t.status !== 'live') throw conflict('This tournament is finished — its results are final');
-      await assertEditable(tx, t, m);
+      [t] = await tx.select().from(tournaments).where(eq(tournaments.id, m.tournamentId));
+      if (t.status !== 'live') throw conflict('This tournament is finished — reopen it first to change results');
       if (m.walkover && m.stage === 'knockout' && m.round === 1 && (!m.homeId || !m.awayId)) throw conflict('Byes cannot be cleared');
-      // Remove the winner from the next round again.
-      if (m.stage === 'knockout' && m.winnerId) {
-        const next = await nextMatch(tx, t.id, m);
-        if (next) await tx.update(matches).set(m.bracketSlot! % 2 === 0 ? { homeId: null } : { awayId: null }).where(eq(matches.id, next.id));
-      }
+      if (opts.cascade) cleared += await clearDependents(ctx, tx, t, m);
+      else await assertEditable(tx, t, m);
     }
+    await clearOne(ctx, tx, t, m);
+    cleared++;
+    await audit(tx, actor, 'match.clear', { type: 'match', id: m.id }, opts.cascade ? { cascade: true, cleared } : undefined);
+  });
+  emit(ctx);
+  return { ok: true, cleared };
+}
+
+async function clearOne(ctx: Ctx, tx: DbOrTx, t: TournamentRow | undefined, m: MatchRow) {
+  if (t && m.stage === 'knockout' && m.status === 'completed') {
+    // Take the winner out of the next round (and the loser out of the third-place match) again.
+    const next = await nextMatch(tx, t.id, m);
+    if (next) await tx.update(matches).set(m.bracketSlot! % 2 === 0 ? { homeId: null } : { awayId: null }).where(eq(matches.id, next.id));
+    const R = maxRound(await tx.select().from(matches).where(and(eq(matches.tournamentId, t.id), eq(matches.stage, 'knockout'))));
+    if (m.round === R - 1 && t.thirdPlaceMatch) {
+      await tx
+        .update(matches)
+        .set(m.bracketSlot! % 2 === 0 ? { homeId: null } : { awayId: null })
+        .where(and(eq(matches.tournamentId, t.id), eq(matches.stage, 'third_place')));
+    }
+    for (const id of [m.homeId, m.awayId]) if (id) await setEntryStatus(tx, t.id, id, 'active');
+  }
+  await tx
+    .update(matches)
+    .set({
+      homeScore: null,
+      awayScore: null,
+      homePens: null,
+      awayPens: null,
+      winnerId: null,
+      walkover: false,
+      status: 'scheduled',
+      reportedBy: null,
+      enteredBy: null,
+      verifiedAt: null,
+      verifiedBy: null,
+      updatedAt: ctx.clock.now(),
+    })
+    .where(eq(matches.id, m.id));
+}
+
+/** Clears every result that depends on m (or deletes a knockout stage drawn from the groups). Returns how many results went. */
+async function clearDependents(ctx: Ctx, tx: DbOrTx, t: TournamentRow, m: MatchRow): Promise<number> {
+  const all = await tx.select().from(matches).where(eq(matches.tournamentId, t.id));
+  if (m.stage === 'group') {
+    const ko = all.filter((x) => KNOCKOUT_STAGES.includes(x.stage));
+    if (!ko.length) return 0;
+    await tx.delete(matches).where(and(eq(matches.tournamentId, t.id), inArray(matches.stage, KNOCKOUT_STAGES)));
     await tx
-      .update(matches)
-      .set({ homeScore: null, awayScore: null, homePens: null, awayPens: null, winnerId: null, walkover: false, status: 'scheduled', reportedBy: null, updatedAt: ctx.clock.now() })
-      .where(eq(matches.id, m.id));
-    await audit(tx, actor, 'match.clear', { type: 'match', id: m.id });
+      .update(tournamentEntries)
+      .set({ status: 'active' })
+      .where(and(eq(tournamentEntries.tournamentId, t.id), ne(tournamentEntries.status, 'withdrawn')));
+    return ko.filter((x) => x.status === 'completed' && !x.walkover).length;
+  }
+  if (m.stage !== 'knockout') return 0;
+  const R = maxRound(all);
+  const deps = all.filter(
+    (x) =>
+      (x.stage === 'knockout' && x.round === m.round! + 1 && x.bracketSlot === Math.floor(m.bracketSlot! / 2)) ||
+      (x.stage === 'third_place' && m.round === R - 1),
+  );
+  let n = 0;
+  for (const d of deps) {
+    if (d.status !== 'completed' && d.status !== 'pending_confirmation') continue;
+    n += await clearDependents(ctx, tx, t, d);
+    await clearOne(ctx, tx, t, d);
+    n++;
+  }
+  return n;
+}
+
+// ───────────────────────── Checking results, reopening ─────────────────────────
+
+/** Results that count but have not been checked by staff (player-confirmed or entered by a score keeper). */
+export async function resultsToCheck(ctx: Ctx, opts: { gameId?: string | null } = {}) {
+  const conds = [eq(matches.status, 'completed'), isNull(matches.verifiedAt), eq(matches.walkover, false)];
+  if (opts.gameId) conds.push(eq(matches.gameId, opts.gameId));
+  const rows = await ctx.db.select().from(matches).where(and(...conds)).orderBy(desc(matches.playedAt)).limit(200);
+  // Walkovers entered by a score keeper also need a look.
+  const wo = await ctx.db
+    .select()
+    .from(matches)
+    .where(and(eq(matches.status, 'completed'), isNull(matches.verifiedAt), eq(matches.walkover, true), isNotNull(matches.enteredBy), ...(opts.gameId ? [eq(matches.gameId, opts.gameId)] : [])));
+  const all = [...rows, ...wo];
+  const players = await loadPlayers(ctx.db, all.flatMap((m) => [m.homeId, m.awayId, m.enteredBy]));
+  const tNames = new Map((await ctx.db.select({ id: tournaments.id, name: tournaments.name }).from(tournaments)).map((t) => [t.id, t.name]));
+  return all.map((m) => ({
+    ...matchView(m, players, true),
+    tournamentName: m.tournamentId ? (tNames.get(m.tournamentId) ?? null) : null,
+    enteredBy: m.enteredBy ? ref(players.get(m.enteredBy), true) : null,
+  }));
+}
+
+export const HistoryQuery = z.object({
+  gameId: z.string().uuid().optional(),
+  /** Player name, gamertag, phone or customer code. */
+  q: z.string().trim().max(60).optional(),
+  /** friendly = recorded by staff/score keeper outside tournaments, findmatch = Find match, tournament, check = not final yet */
+  kind: z.enum(['all', 'friendly', 'findmatch', 'tournament', 'check']).default('all'),
+  /** Days back (0 = all). */
+  days: z.coerce.number().int().min(0).max(3650).default(0),
+  offset: z.coerce.number().int().min(0).default(0),
+  limit: z.coerce.number().int().min(1).max(100).default(40),
+});
+
+/** Staff: every played match (walkovers too), newest first, to find and correct old results. */
+export async function matchHistory(ctx: Ctx, raw: unknown) {
+  const o = HistoryQuery.parse(raw);
+  const conds = [eq(matches.status, 'completed')];
+  if (o.gameId) conds.push(eq(matches.gameId, o.gameId));
+  if (o.kind === 'tournament') conds.push(isNotNull(matches.tournamentId));
+  if (o.kind === 'findmatch') conds.push(isNotNull(matches.matchRequestId), isNull(matches.tournamentId));
+  if (o.kind === 'friendly') conds.push(isNull(matches.matchRequestId), isNull(matches.tournamentId));
+  if (o.kind === 'check') conds.push(isNull(matches.verifiedAt));
+  if (o.days) conds.push(sql`${matches.playedAt} >= ${new Date(ctx.clock.now().getTime() - o.days * 86_400_000)}`);
+  if (o.q) {
+    const q = o.q.replace(/[%_\\]/g, (c) => `\\${c}`);
+    const num = /^(?:[a-z]{2}-?)?0*(\d{1,9})$/i.exec(o.q)?.[1];
+    const digits = o.q.replace(/\D/g, '');
+    const who = await ctx.db
+      .select({ id: customers.id })
+      .from(customers)
+      .where(
+        sql`(${customers.fullName} ilike ${`%${q}%`} or ${customers.gamertag} ilike ${`%${q}%`}${digits.length >= 6 ? sql` or ${customers.phone} like ${`%${digits.slice(-9)}%`}` : sql``}${num ? sql` or ${customers.number} = ${Number(num)}` : sql``})`,
+      )
+      .limit(50);
+    if (!who.length) return { items: [], more: false };
+    const ids = who.map((w) => w.id);
+    conds.push(sql`(${inArray(matches.homeId, ids)} or ${inArray(matches.awayId, ids)})`);
+  }
+  const rows = await ctx.db
+    .select()
+    .from(matches)
+    .where(and(...conds))
+    .orderBy(desc(matches.playedAt), desc(matches.number))
+    .limit(o.limit + 1)
+    .offset(o.offset);
+  const more = rows.length > o.limit;
+  const page = rows.slice(0, o.limit);
+  const players = await loadPlayers(ctx.db, page.flatMap((m) => [m.homeId, m.awayId, m.enteredBy]));
+  const tIds = [...new Set(page.map((m) => m.tournamentId).filter((x): x is string => !!x))];
+  const tNames = new Map(tIds.length ? (await ctx.db.select({ id: tournaments.id, name: tournaments.name }).from(tournaments).where(inArray(tournaments.id, tIds))).map((t) => [t.id, t.name]) : []);
+  const gNames = new Map((await ctx.db.select({ id: games.id, name: games.name }).from(games)).map((g) => [g.id, g.name]));
+  return {
+    more,
+    items: page.map((m) => ({
+      ...matchView(m, players, true),
+      gameName: gNames.get(m.gameId) ?? '',
+      tournamentName: m.tournamentId ? (tNames.get(m.tournamentId) ?? null) : null,
+      enteredBy: m.enteredBy ? ref(players.get(m.enteredBy), true) : null,
+      source: m.tournamentId ? 'tournament' : m.matchRequestId ? 'findmatch' : m.enteredBy ? 'scorekeeper' : m.reportedBy ? 'players' : 'staff',
+    })),
+  };
+}
+
+/** Staff check results: they become final (score keepers can no longer change them). */
+export async function verifyResults(ctx: Ctx, actor: Actor, ids: string[]) {
+  if (!ids.length) return { ok: true, verified: 0 };
+  const now = ctx.clock.now();
+  const done = await ctx.db
+    .update(matches)
+    .set({ verifiedAt: now, verifiedBy: actor.staffId })
+    .where(and(inArray(matches.id, ids), eq(matches.status, 'completed'), isNull(matches.verifiedAt)))
+    .returning({ id: matches.id });
+  for (const d of done) await audit(ctx.db, actor, 'match.verify', { type: 'match', id: d.id });
+  emit(ctx);
+  return { ok: true, verified: done.length };
+}
+
+/** Rankings admin: a finished tournament goes back to live so results can be corrected. Not once a prize was paid. */
+export async function reopenTournament(ctx: Ctx, actor: Actor, id: string) {
+  await ctx.db.transaction(async (tx) => {
+    const [t] = await tx.select().from(tournaments).where(eq(tournaments.id, id)).for('update');
+    if (!t) throw notFound('Tournament');
+    if (t.status !== 'completed') throw conflict('Only a finished tournament can be reopened');
+    const entries = await tx.select().from(tournamentEntries).where(eq(tournamentEntries.tournamentId, id));
+    if (entries.some((e) => e.prizePaidAt)) throw conflict('A prize has already been paid — undo it (refund the wallet) before reopening');
+    for (const e of entries) {
+      await tx
+        .update(tournamentEntries)
+        .set({ finalPlace: null, prizeAmount: null, status: e.status === 'winner' ? 'active' : e.status })
+        .where(eq(tournamentEntries.id, e.id));
+    }
+    await tx.update(tournaments).set({ status: 'live', championId: null, completedAt: null, updatedAt: ctx.clock.now() }).where(eq(tournaments.id, id));
+    await audit(tx, actor, 'tournament.reopen', { type: 'tournament', id }, { name: t.name });
   });
   emit(ctx);
   return { ok: true };

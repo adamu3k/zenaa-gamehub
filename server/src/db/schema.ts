@@ -238,6 +238,8 @@ export const customers = pgTable(
     leaderboardHidden: boolean('leaderboard_hidden').notNull().default(false),
     /** Staff muted this player in the customer chat (can still read). */
     chatMuted: boolean('chat_muted').notNull().default(false),
+    /** Score keeper: may enter match results in the portal (tournaments and friendlies). Staff check them later. */
+    scoreKeeper: boolean('score_keeper').notNull().default(false),
     /** Profile picture (data: URL, small JPEG made by the app) and when it changed (for caching). */
     avatar: text('avatar'),
     avatarAt: ts('avatar_at'),
@@ -712,6 +714,11 @@ export const matches = pgTable(
     /** Customer who reported the score in the portal (awaiting the opponent's confirmation). */
     reportedBy: uuid('reported_by').references(() => customers.id),
     recordedBy: uuid('recorded_by').references(() => staff.id),
+    /** Score keeper (customer) who entered this result in the portal. */
+    enteredBy: uuid('entered_by').references(() => customers.id),
+    /** Checked by staff ("final"). Results entered by staff are final at once; player / score keeper results wait for a check. */
+    verifiedAt: ts('verified_at'),
+    verifiedBy: uuid('verified_by').references(() => staff.id),
     stationId: uuid('station_id').references(() => stations.id),
     matchRequestId: uuid('match_request_id'),
     /** Online: room ID / password set by either player, visible to both. */
@@ -728,6 +735,30 @@ export const matches = pgTable(
     index('matches_home_idx').on(t.homeId),
     index('matches_away_idx').on(t.awayId),
   ],
+);
+
+/** Staff corrections to a player's ranking in one game, on top of what the matches give. */
+export const leaderboardAdjustments = pgTable(
+  'leaderboard_adjustments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    gameId: uuid('game_id')
+      .notNull()
+      .references(() => games.id),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => customers.id),
+    /** Added to the Elo rating (may be negative). */
+    rating: integer('rating').notNull().default(0),
+    /** Added to all-time points (may be negative). */
+    points: integer('points').notNull().default(0),
+    /** Taken off the rankings (their matches still count for opponents). */
+    excluded: boolean('excluded').notNull().default(false),
+    note: text('note'),
+    updatedBy: uuid('updated_by').references(() => staff.id),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('leaderboard_adjustments_once').on(t.gameId, t.customerId)],
 );
 
 export const matchRequestStatus = pgEnum('match_request_status', ['open', 'matched', 'completed', 'cancelled', 'expired']);
@@ -1045,3 +1076,23 @@ export const pushSubscriptions = pgTable('push_subscriptions', {
   createdAt: ts('created_at').notNull().defaultNow(),
   lastOkAt: ts('last_ok_at'),
 });
+
+/** Pictures and videos uploaded for the public home page (hero slides, gallery). Served at /api/public/media/:id. */
+export const siteMedia = pgTable(
+  'site_media',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** image | video */
+    kind: text('kind').notNull(),
+    mime: text('mime').notNull(),
+    /** Bytes of the file (before base64). */
+    size: integer('size').notNull(),
+    /** Original file name, for the editor. */
+    name: text('name').notNull().default(''),
+    /** base64 */
+    data: text('data').notNull(),
+    createdBy: uuid('created_by').references(() => staff.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('site_media_created_idx').on(t.createdAt)],
+);

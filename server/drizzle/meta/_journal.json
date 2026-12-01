@@ -106,6 +106,20 @@
       "when": 1795787754311,
       "tag": "0014_promo_packages",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796068724902,
+      "tag": "0015_scores_admin",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796126838339,
+      "tag": "0016_site_media",
+      "breakpoints": true
     }
   ]
 }

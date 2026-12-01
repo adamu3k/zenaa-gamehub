@@ -18,3 +18,13 @@ updates/
 # Database dumps anywhere, local tool settings
 *.dump
 .claude/
+
+# How-to videos: generated preview page, HyperFrames work files, and the joined
+# full-series video (too big for GitHub's 100 MB file limit)
+videos/*/index.html
+videos/*/.hyperframes/
+videos/*/episodes*.json
+docs/videos/*/00-full-series.mp4
+
+# Rendered how-to videos (hundreds of MB): kept on this PC, not uploaded to GitHub
+docs/videos/

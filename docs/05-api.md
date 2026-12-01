@@ -88,7 +88,17 @@
 | `GET /api/head-to-head?gameId&a&b` | signed in | Head-to-head record |
 | `POST /api/matches` `{gameId, homeId, awayId, homeScore, awayScore, withResult?}` | competitions.manage | Friendly (with or without a score) |
 | `PUT /api/matches/:id/result` `{homeScore, awayScore, homePens?, awayPens?, walkoverWinnerId?}` | competitions.manage | Record/correct a result (advances tournaments) |
-| `POST /api/matches/:id/clear`, `DELETE /api/matches/:id` | competitions.manage | Clear a result / delete a friendly |
+| `POST /api/matches/:id/clear`, `DELETE /api/matches/:id` | competitions.manage | Clear a result / delete a friendly. `{cascade:true}` (competitions.admin) also clears the later results that depend on it. A final result: only its recorder or competitions.admin |
+| `GET /api/matches/to-check?gameId`, `POST /api/matches/verify` `{ids}` | competitions.admin | Results from score keepers / players not yet checked; make them final |
+| `GET /api/matches/history?gameId&q&kind=all|friendly|findmatch|tournament|check&days&offset&limit` | competitions.view | Every played match (walkovers too), with player search, for finding and correcting old results |
+| `POST /api/site-media?name=` (body = the file, Content-Type image/* or video/*), `GET /api/site-media`, `DELETE /api/site-media/:id` | settings.manage | Home page pictures (10 MB) and videos (60 MB) |
+| `GET /api/site/youtube-check` | settings.manage | Read the YouTube channel again now (title, videos, live, error) |
+| `GET /api/public/media/:id` | — | Uploaded home page file (supports Range for video) |
+| `GET /api/public/live` | — | Live stream (manual link or YouTube auto-live) + featured and newest channel videos |
+| `POST /api/tournaments/:id/reopen` | competitions.admin | Finished → live again to correct results (not after a prize was paid) |
+| `GET /api/leaderboard/adjustments?gameId`, `PUT /api/leaderboard/adjustments` `{gameId,customerId,rating,points,excluded,note}` | competitions.admin | Ranking corrections; all zero/false removes it |
+| `GET /api/score-keepers` (competitions.manage), `PUT /api/score-keepers/:id` `{on}` | competitions.admin | Players who may enter results in the portal |
+| `GET /api/portal/score-keeper/matches`, `PUT /api/portal/score-keeper/matches/:id/result` | score keeper (player) | Matches to score / enter a score, penalties or walkover |
 | `GET/POST /api/tournaments`, `GET/PATCH/DELETE /api/tournaments/:id` | signed in / competitions.manage | Tournaments (format knockout\|league\|groups_knockout, groups, prizes…) |
 | `POST /api/tournaments/:id/status` `{status: draft\|registration\|cancelled}` | competitions.manage | Open/close registration, cancel |
 | `POST /api/tournaments/:id/start` `{shuffle}` | competitions.manage | Lock players, draw groups/bracket, create fixtures |

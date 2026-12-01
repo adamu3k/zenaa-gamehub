@@ -42,6 +42,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { InstallButton, setupPwa } from '../lib/pwa';
 import { getPortalToken } from '../portal/portal-api';
 import type { WebsiteSettings } from '../lib/app-context';
+import { Gallery, HeroSlider, LiveSection, mediaSrc, useLive, type Slide } from './landing-media';
 import './landing.css';
 
 interface SiteInfo {
@@ -114,6 +115,7 @@ function waLink(v: string, prefix: string) {
 }
 /** Only http(s) links from settings become links or pictures. */
 function safeUrl(v: string | undefined | null) {
+  if (v && /^\/api\/public\/media\/[0-9a-f-]{36}$/.test(v.trim())) return v.trim();
   return v && /^https?:\/\//i.test(v.trim()) ? v.trim() : '';
 }
 function telLink(v: string) {
@@ -160,6 +162,7 @@ const SOCIALS: { key: string; label: string; Icon: LucideIcon }[] = [
 export function LandingPage() {
   const site = useQuery({ queryKey: ['public-site'], queryFn: () => getJson<SiteInfo>('/api/public/site'), staleTime: 60_000 });
   const news = useQuery({ queryKey: ['public-news'], queryFn: () => getJson<any>('/api/public/news'), staleTime: 120_000 });
+  const live = useLive();
   const [menu, setMenu] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
@@ -230,12 +233,47 @@ export function LandingPage() {
     })),
   ].slice(0, 6);
 
+  const gallery = w?.gallery ?? [];
+  const hasLive = !!live.data && (!!live.data.live || live.data.videos.length > 0);
   const nav = [
     ['#games', 'Games'],
+    ...(hasLive ? [['#live', live.data?.live ? 'Live' : 'Videos']] : []),
+    ...(gallery.length ? [['#gallery', w?.galleryTitle || 'Gallery']] : []),
     ['#how', 'How it works'],
     ['#news', 'News'],
     ['#about', 'About'],
     ['#find', 'Find us'],
+  ];
+
+  // Top banners: the welcome block (its picture can be changed) and the banners added in Settings.
+  const custom = (w?.slides ?? []).filter((x) => mediaSrc(x.image) || mediaSrc(x.video));
+  const useSlider = custom.length > 0 || !!mediaSrc(w?.heroImage);
+  const welcome = (
+    <div className="lp-hero-text">
+      {isOpen !== null && (
+        <div className={`lp-live ${isOpen ? 'on' : ''}`}>
+          <span className="dot" /> {isOpen ? 'Open now' : 'Closed now'} · {hours}
+        </div>
+      )}
+      <div className="lp-kicker">{name}</div>
+      <h1 className="lp-h1">{w?.tagline || 'Play. Compete. Win.'}</h1>
+      <p className="lp-lead">{w?.intro || 'PS5 stations, racing wheel setups, tournaments and a players app with your wallet, bookings and rankings.'}</p>
+      <div className="lp-cta">
+        <a href={signupOk ? '/portal?signup' : '/portal'} className="lp-btn lp-btn-pop lp-btn-lg">
+          <UserPlus size={18} /> {customer ? 'Open my account' : signupOk ? 'Create free account' : 'Open the players app'}
+        </a>
+        {!customer && (
+          <a href="/portal" className="lp-btn lp-btn-ghost lp-btn-lg">
+            Sign in
+          </a>
+        )}
+      </div>
+      <div className="lp-hero-note">Customer area: your wallet, bookings, saved time, rankings and tournaments.</div>
+    </div>
+  );
+  const slides: Slide[] = [
+    ...(w?.welcomeSlide !== false || !custom.length ? [{ key: 'welcome', welcome, image: mediaSrc(w?.heroImage) }] : []),
+    ...custom.map((d, k) => ({ key: `s${k}`, data: d })),
   ];
 
   return (
@@ -258,6 +296,11 @@ export function LandingPage() {
             </a>
           </nav>
           <div className="lp-top-cta">
+            {live.data?.live && (
+              <a href="#live" className="lp-onair" onClick={() => setMenu(false)}>
+                <span className="dot" /> LIVE
+              </a>
+            )}
             {!customer && (
               <a href="/portal" className="lp-btn lp-btn-ghost lp-hide-sm">
                 Sign in
@@ -274,36 +317,22 @@ export function LandingPage() {
       </header>
 
       {/* ── Hero ── */}
-      <section className="lp-hero" id="top">
-        <div className="lp-hero-bg" aria-hidden />
-        <div className="lp-wrap lp-hero-in">
-          <div className="lp-hero-text">
-            {isOpen !== null && (
-              <div className={`lp-live ${isOpen ? 'on' : ''}`}>
-                <span className="dot" /> {isOpen ? 'Open now' : 'Closed now'} · {hours}
+      <section className={`lp-hero ${useSlider ? 'has-slides' : ''}`} id="top">
+        {useSlider ? (
+          <HeroSlider slides={slides} seconds={w?.slideSeconds ?? 6} fallbackBg="/brand/hero-bg.jpg" />
+        ) : (
+          <>
+            <div className="lp-hero-bg" aria-hidden />
+            <div className="lp-wrap lp-hero-in">
+              {welcome}
+              <div className="lp-hero-art" aria-hidden>
+                <img src="/brand/logo-mark.png" alt="" />
+                <div className="lp-ring r1" />
+                <div className="lp-ring r2" />
               </div>
-            )}
-            <div className="lp-kicker">{name}</div>
-            <h1 className="lp-h1">{w?.tagline || 'Play. Compete. Win.'}</h1>
-            <p className="lp-lead">{w?.intro || 'PS5 stations, racing wheel setups, tournaments and a players app with your wallet, bookings and rankings.'}</p>
-            <div className="lp-cta">
-              <a href={signupOk ? '/portal?signup' : '/portal'} className="lp-btn lp-btn-pop lp-btn-lg">
-                <UserPlus size={18} /> {customer ? 'Open my account' : signupOk ? 'Create free account' : 'Open the players app'}
-              </a>
-              {!customer && (
-                <a href="/portal" className="lp-btn lp-btn-ghost lp-btn-lg">
-                  Sign in
-                </a>
-              )}
             </div>
-            <div className="lp-hero-note">Customer area: your wallet, bookings, saved time, rankings and tournaments.</div>
-          </div>
-          <div className="lp-hero-art" aria-hidden>
-            <img src="/brand/logo-mark.png" alt="" />
-            <div className="lp-ring r1" />
-            <div className="lp-ring r2" />
-          </div>
-        </div>
+          </>
+        )}
         <div className="lp-wrap lp-chips">
           <Chip icon={<Gamepad2 size={18} />} title="PS5 stations" sub="Latest games, ready to play" />
           <Chip icon={<Car size={18} />} title="Racing wheel" sub="Feel every corner" />
@@ -319,6 +348,12 @@ export function LandingPage() {
         </div>
         <GameRow games={games} href={playHref} />
       </section>
+
+      {/* ── Live & videos ── */}
+      <LiveSection data={live.data} />
+
+      {/* ── Gallery ── */}
+      <Gallery items={gallery} title={w?.galleryTitle || 'Gallery'} />
 
       {/* ── How it works ── */}
       <section className="lp-sec" id="how">

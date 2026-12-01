@@ -103,6 +103,36 @@ export interface WebsiteSettings {
   phone: string;
   email: string;
   games: WebsiteGame[];
+  heroImage?: string;
+  welcomeSlide?: boolean;
+  slides?: WebsiteSlide[];
+  slideSeconds?: number;
+  gallery?: GalleryItem[];
+  galleryTitle?: string;
+  live?: LiveSettings;
+}
+export interface WebsiteSlide {
+  image: string;
+  video: string;
+  title: string;
+  text: string;
+  buttonLabel: string;
+  buttonLink: string;
+}
+export interface GalleryItem {
+  type: 'image' | 'video' | 'youtube';
+  src: string;
+  caption: string;
+  group: string;
+}
+export interface LiveSettings {
+  youtubeChannel: string;
+  videoCount: number;
+  liveOn: boolean;
+  liveUrl: string;
+  liveTitle: string;
+  autoYoutubeLive: boolean;
+  featured: { url: string; title: string }[];
 }
 export interface SocialSettings {
   ideasOn: boolean;

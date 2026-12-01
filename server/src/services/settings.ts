@@ -5,6 +5,38 @@ import { settings } from '../db/schema.js';
 
 const TimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM, e.g. 09:30');
 
+/** A picture/video on the home page: a file uploaded to ZENAA (/api/public/media/<id>) or an https:// link. */
+export const MEDIA_PATH = /^\/api\/public\/media\/[0-9a-f-]{36}$/;
+const MediaRef = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((v) => v === '' || MEDIA_PATH.test(v) || /^https:\/\/\S+$/i.test(v), 'Upload a file or paste an https:// link');
+
+const SlideSchema = z.object({
+  /** Background picture (or a short video). */
+  image: MediaRef.default(''),
+  video: MediaRef.default(''),
+  /** Big line. Empty = the picture is a finished banner and is shown whole, without text. */
+  title: z.string().trim().max(80).default(''),
+  text: z.string().trim().max(240).default(''),
+  buttonLabel: z.string().trim().max(30).default(''),
+  /** Where the button goes: /portal, #gallery, https://… */
+  buttonLink: z.string().trim().max(300).default(''),
+});
+
+const GalleryItemSchema = z.object({
+  /** image | video (uploaded or https link to a file) | youtube (any YouTube link) */
+  type: z.enum(['image', 'video', 'youtube']),
+  src: z.string().trim().min(1).max(500),
+  caption: z.string().trim().max(120).default(''),
+  /** Filter tab, e.g. Players, Team, Events. */
+  group: z.string().trim().max(30).default(''),
+}).refine((g) => (g.type === 'youtube' ? /^https:\/\/\S+$/i.test(g.src) : MEDIA_PATH.test(g.src) || /^https:\/\/\S+$/i.test(g.src)), {
+  message: 'Upload a file or paste an https:// link',
+  path: ['src'],
+});
+
 export const SettingsSchema = z.object({
   centerName: z.string().min(1).max(80),
   /** ISO 3166 country code — pre-fills currency, time zone, phone prefix and mobile-money networks. */
@@ -240,6 +272,34 @@ export const SettingsSchema = z.object({
         )
         .max(24)
         .default([]),
+      /** Background picture of the welcome block at the top (empty = the ZMG picture). */
+      heroImage: MediaRef.default(''),
+      /** Show the welcome block (tagline, intro, join buttons) as the first banner. */
+      welcomeSlide: z.boolean().default(true),
+      /** More banners that slide left/right after the welcome block. */
+      slides: z.array(SlideSchema).max(12).default([]),
+      /** Seconds before the next banner slides in (0 = only by swiping / arrows). */
+      slideSeconds: z.number().int().min(0).max(60).default(6),
+      /** Gallery: players, team, events — pictures, short videos and YouTube links. */
+      gallery: z.array(GalleryItemSchema).max(120).default([]),
+      galleryTitle: z.string().trim().max(60).default('Gallery'),
+      /** Live & videos section. */
+      live: z
+        .object({
+          /** YouTube channel address (https://www.youtube.com/@name or …/channel/UC…). Latest videos and the live stream come from it. */
+          youtubeChannel: z.string().trim().max(300).default(''),
+          /** How many of the newest channel videos to show (0 = none). */
+          videoCount: z.number().int().min(0).max(12).default(6),
+          /** "We are live now": shows this stream at the top of the section (YouTube, Facebook, Twitch or TikTok link). */
+          liveOn: z.boolean().default(false),
+          liveUrl: z.string().trim().max(500).default(''),
+          liveTitle: z.string().trim().max(100).default(''),
+          /** Also check the YouTube channel by itself and show its stream while it is live. */
+          autoYoutubeLive: z.boolean().default(true),
+          /** Extra videos you pick (YouTube links), shown before the channel's newest. */
+          featured: z.array(z.object({ url: z.string().trim().min(1).max(500), title: z.string().trim().max(100).default('') })).max(12).default([]),
+        })
+        .default({}),
     })
     .default({}),
 });
@@ -374,6 +434,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
       { name: 'Fortnite', tag: 'Battle royale', image: '' },
       { name: "Marvel's Spider-Man", tag: 'Adventure', image: '' },
     ],
+    heroImage: '',
+    welcomeSlide: true,
+    slides: [],
+    slideSeconds: 6,
+    gallery: [],
+    galleryTitle: 'Gallery',
+    live: { youtubeChannel: '', videoCount: 6, liveOn: false, liveUrl: '', liveTitle: '', autoYoutubeLive: true, featured: [] },
   },
 };
 
@@ -390,7 +457,7 @@ export async function getSettings(db: DbOrTx): Promise<AppSettings> {
     ...v,
     appearance: { ...DEFAULT_SETTINGS.appearance, ...(v.appearance ?? {}) },
     social: { ...DEFAULT_SETTINGS.social, ...(v.social ?? {}) },
-    website: { ...DEFAULT_SETTINGS.website, ...(v.website ?? {}) },
+    website: { ...DEFAULT_SETTINGS.website, ...(v.website ?? {}), live: { ...DEFAULT_SETTINGS.website.live, ...(v.website?.live ?? {}) } },
   };
 }
 

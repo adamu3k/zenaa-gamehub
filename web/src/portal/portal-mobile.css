@@ -42,12 +42,12 @@
 
 /* v0.9.6 — play from the app */
 .play-card { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.play-card > div:first-child { display: flex; flex-direction: column; gap: 2px; }
+.play-card > div:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 190px !important; /* narrow phones: the buttons wrap below instead of squeezing the clock */ }
 .play-card.running { border-color: color-mix(in srgb, var(--success) 60%, var(--border)); background: linear-gradient(135deg, color-mix(in srgb, var(--success) 14%, transparent), transparent 70%); }
 .play-card.paused { border-color: color-mix(in srgb, var(--warning) 60%, var(--border)); }
 .play-card.low .play-clock { color: var(--danger); }
 .play-card.idle { border-style: dashed; }
-.play-clock { font-size: 34px; font-weight: 800; line-height: 1.1; letter-spacing: -0.5px; }
+.play-clock { font-size: 34px; font-weight: 800; line-height: 1.1; letter-spacing: -0.5px; white-space: nowrap; }
 .pc-people { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 4px; }
 .pc-search { position: relative; display: flex; align-items: center; }
 .pc-search svg { position: absolute; left: 10px; opacity: 0.55; pointer-events: none; }

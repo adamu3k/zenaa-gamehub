@@ -14,6 +14,7 @@ export const PERMISSIONS = {
   'customers.time': "Sell time onto customers' accounts and correct their saved time",
   'bookings.manage': 'Create, confirm, cancel and check in bookings',
   'competitions.manage': 'Record match results, run tournaments and pair players in Find match',
+  'competitions.admin': 'Rankings admin: make results final, correct or remove final results, reopen finished tournaments, adjust the rankings and choose score keepers',
   'wallet.deposit': 'Top up customer wallets',
   'wallet.withdraw': 'Withdraw from customer wallets',
   'wallet.adjust': 'Make manual wallet adjustments',

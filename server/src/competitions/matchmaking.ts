@@ -15,8 +15,8 @@ import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { audit } from '../services/audit.js';
 import { getGame, loadPlayers, ref } from './common.js';
 import { computeStats, MIN_RANKED_MATCHES, START_RATING, tierFor } from './engine.js';
-import { matchView, playedMatches } from './leaderboard.js';
-import { recordResult, ResultSchema } from './tournaments.js';
+import { applyAdjustments, loadAdjustments, matchView, playedMatches } from './leaderboard.js';
+import { assertMayChange, recordResult, ResultSchema } from './tournaments.js';
 import { notifyLater } from '../services/push.js';
 
 const emit = (ctx: Ctx) => ctx.bus.emit({ type: 'competitions.changed' });
@@ -66,7 +66,8 @@ export async function createFriendly(ctx: Ctx, actor: Actor, raw: unknown) {
 export async function deleteMatch(ctx: Ctx, actor: Actor, id: string) {
   const [m] = await ctx.db.select().from(matches).where(eq(matches.id, id));
   if (!m) throw notFound('Match');
-  if (m.tournamentId) throw conflict('Tournament matches cannot be deleted — clear the result instead');
+  if (m.tournamentId) throw conflict('Tournament matches cannot be deleted — clear the result or give a walkover instead');
+  if (m.status === 'completed') assertMayChange(actor, m);
   await ctx.db.update(matchRequests).set({ matchId: null, status: 'cancelled' }).where(eq(matchRequests.matchId, id));
   await ctx.db.delete(matches).where(eq(matches.id, id));
   await audit(ctx.db, actor, 'match.delete', { type: 'match', id }, { homeId: m.homeId, awayId: m.awayId, score: `${m.homeScore}-${m.awayScore}` });
@@ -88,7 +89,7 @@ export const RequestSchema = z.object({
 });
 
 async function ratingsFor(ctx: Ctx, gameId: string) {
-  const stats = computeStats(await playedMatches(ctx.db, gameId));
+  const stats = applyAdjustments(computeStats(await playedMatches(ctx.db, gameId)), await loadAdjustments(ctx.db, gameId), { allTime: true });
   return (id: string) => {
     const s = stats.get(id);
     return { rating: s?.rating ?? START_RATING, played: s?.allTimePlayed ?? 0, tier: tierFor(s?.rating ?? START_RATING), provisional: (s?.allTimePlayed ?? 0) < MIN_RANKED_MATCHES };

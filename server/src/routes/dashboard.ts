@@ -6,6 +6,7 @@ import type { Ctx } from '../context.js';
 import { auditLogs, customers, payments, sessions, staff } from '../db/schema.js';
 import { conflict, parse } from '../lib/errors.js';
 import { COUNTRIES } from '../lib/countries.js';
+import { resetYoutubeCache, sweepUnusedMedia } from '../services/site.js';
 import { audit } from '../services/audit.js';
 import { activeSecondsAt } from '../billing/engine.js';
 import { applyTimezone, getSettings, saveSettings, SettingsSchema } from '../services/settings.js';
@@ -154,6 +155,8 @@ export async function dashboardRoutes(app: FastifyInstance, ctx: Ctx) {
     }
     await saveSettings(ctx.db, body);
     applyTimezone(body.timezone);
+    resetYoutubeCache();
+    await sweepUnusedMedia(ctx, body.website);
     await audit(ctx.db, actorOf(req), 'settings.update', undefined, body);
     return body;
   });

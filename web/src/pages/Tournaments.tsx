@@ -302,6 +302,10 @@ export function TournamentDetailPage() {
   });
   const nav = useNavigate();
   const remove = useMutation({ mutationFn: () => del(`/api/tournaments/${id}/everything`), onSuccess: () => (refresh(), nav('/tournaments')) });
+  const reopen = useMutation({
+    mutationFn: () => post(`/api/tournaments/${id}/reopen`),
+    onSuccess: () => (refresh(), toast('success', 'Tournament reopened — correct the results; it finishes again when the final is entered')),
+  });
   const d = q.data;
   if (q.error) return <ErrorBox error={q.error} />;
   if (!d) return <div className="muted">Loading…</div>;
@@ -353,6 +357,16 @@ export function TournamentDetailPage() {
                   Close registration
                 </button>
               )}
+              {t.status === 'completed' && can('competitions.admin') && (
+                <button
+                  className="btn btn-sm"
+                  style={{ background: 'rgba(255,255,255,0.1)', color: '#fff', borderColor: 'transparent' }}
+                  disabled={reopen.isPending}
+                  onClick={() => window.confirm('Reopen this tournament to correct results? The champion and places are worked out again when the final is entered.') && reopen.mutate()}
+                >
+                  Reopen to correct
+                </button>
+              )}
               {t.status === 'live' && (
                 <button className="btn btn-sm btn-danger" onClick={() => window.confirm('Cancel this tournament? Results stay on the leaderboard.') && status.mutate('cancelled')}>
                   Cancel
@@ -388,7 +402,7 @@ export function TournamentDetailPage() {
           </div>
         )}
       </div>
-      <ErrorBox error={status.error || start.error || remove.error} />
+      <ErrorBox error={status.error || start.error || remove.error || reopen.error} />
       {d.champion && (
         <div className="cx-champion">
           <Avatar name={d.champion.name} src={d.champion?.avatarUrl} size={60} ring="#fff" />
@@ -806,7 +820,8 @@ function AddPlayer({ tournamentId, onClose }: { tournamentId: string; onClose():
 
 function ResultModal({ match, knockout, allowDraws, onClose }: { match: MatchV; knockout: boolean; allowDraws: boolean; onClose(): void }) {
   const qc = useQueryClient();
-  const { toast } = useApp();
+  const { toast, can } = useApp();
+  const admin = can('competitions.admin');
   const [hs, setHs] = useState(match.homeScore != null ? String(match.homeScore) : '');
   const [as, setAs] = useState(match.awayScore != null ? String(match.awayScore) : '');
   const [hp, setHp] = useState(match.homePens != null ? String(match.homePens) : '');
@@ -820,7 +835,8 @@ function ResultModal({ match, knockout, allowDraws, onClose }: { match: MatchV; 
     onSuccess: () => (toast('success', 'Result saved'), done()),
   });
   const wo = useMutation({ mutationFn: (winner: string) => put(`/api/matches/${match.id}/result`, { walkoverWinnerId: winner }), onSuccess: done });
-  const clear = useMutation({ mutationFn: () => post(`/api/matches/${match.id}/clear`), onSuccess: done });
+  const clear = useMutation({ mutationFn: (cascade: boolean) => post(`/api/matches/${match.id}/clear`, { cascade }), onSuccess: done });
+  const verify = useMutation({ mutationFn: () => post('/api/matches/verify', { ids: [match.id] }), onSuccess: () => (toast('success', 'Result is final'), done()) });
   const level = hs !== '' && hs === as;
   const needPens = knockout && level;
   const valid = hs !== '' && as !== '' && (!level || (knockout ? hp !== '' && ap !== '' && hp !== ap : allowDraws));
@@ -832,8 +848,24 @@ function ResultModal({ match, knockout, allowDraws, onClose }: { match: MatchV; 
       footer={
         <>
           {match.status === 'completed' && (
-            <button className="btn btn-ghost" style={{ marginRight: 'auto' }} disabled={clear.isPending} onClick={() => clear.mutate()}>
+            <button className="btn btn-ghost" style={{ marginRight: admin ? undefined : 'auto' }} disabled={clear.isPending} onClick={() => clear.mutate(false)}>
               Clear result
+            </button>
+          )}
+          {match.status === 'completed' && admin && (
+            <button
+              className="btn btn-ghost"
+              style={{ marginRight: 'auto', color: 'var(--danger)' }}
+              title="Also clears the next rounds that depend on this result (or the knockout draw, for a group match)"
+              disabled={clear.isPending}
+              onClick={() => window.confirm('Clear this result AND every later result that depends on it?') && clear.mutate(true)}
+            >
+              Clear this + later results
+            </button>
+          )}
+          {match.status === 'completed' && match.final === false && admin && (
+            <button className="btn" disabled={verify.isPending} onClick={() => verify.mutate()}>
+              Make final
             </button>
           )}
           <button className="btn" onClick={onClose}>
@@ -845,7 +877,10 @@ function ResultModal({ match, knockout, allowDraws, onClose }: { match: MatchV; 
         </>
       }
     >
-      <ErrorBox error={save.error || wo.error || clear.error} />
+      <ErrorBox error={save.error || wo.error || clear.error || verify.error} />
+      {match.status === 'completed' && match.final === false && (
+        <div className="hint">{match.enteredById ? 'Entered by a score keeper' : 'Reported by the players'} — not checked yet. Saving a correction makes it final.</div>
+      )}
       <div className="form-grid">
         <Field label={match.home?.name ?? 'Home'}>
           <input className="input num" autoFocus inputMode="numeric" value={hs} onChange={digits(setHs)} style={{ fontSize: 22, height: 50, textAlign: 'center' }} />

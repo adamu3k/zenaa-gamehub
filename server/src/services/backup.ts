@@ -87,6 +87,7 @@ export const SECTIONS = {
   },
   competitions: { label: 'Games, leaderboard, tournaments & Find match', tables: ['games', 'tournaments', 'tournament_entries', 'matches', 'match_requests'] },
   community: { label: 'News, chat, rewards & social posts', tables: ['posts', 'chat_messages', 'reward_offers', 'reward_claims', 'social_posts', 'social_media', 'promo_packages', 'promo_package_awards'] },
+  website: { label: 'Home page pictures & videos', tables: ['site_media'] },
   audit: { label: 'Audit trail', tables: ['audit_logs'] },
 } as const;
 export type SectionKey = keyof typeof SECTIONS;
@@ -104,6 +105,7 @@ export const NEEDS: Record<SectionKey, SectionKey[]> = {
   customers: ['setup', 'stations'],
   competitions: ['setup', 'stations', 'customers'],
   community: ['setup', 'customers', 'competitions'],
+  website: ['setup'],
   audit: ['setup'],
 };
 

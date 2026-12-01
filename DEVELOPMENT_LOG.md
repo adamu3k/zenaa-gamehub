@@ -1,5 +1,27 @@
 # Development Log
 
+## 2026-12-01 — Home page sliding banners, gallery, live & videos; match history
+- Migration 0016: `site_media` (uploaded home page pictures/videos, base64, served at `/api/public/media/:id` with Range support and an in-memory cache). Backup part "website". Uploads not used by the website settings and older than a day are removed when settings are saved.
+- `website` settings: `heroImage`, `welcomeSlide`, `slides` (picture/video, headline, text, button), `slideSeconds`, `gallery` (image|video|youtube, caption, group), `galleryTitle`, `live` (YouTube channel, video count, auto live check, manual live link/title, featured videos). Media must be an uploaded file or an https link.
+- `services/site.ts`: YouTube without an API key (channel id from the @handle page, feed `/feeds/videos.xml`, live check on `/channel/<id>/live`; feed cached 15 min, live 2 min). Live link embeds YouTube/Facebook/Twitch, other sites become a button.
+- Home page: swipeable banner slider (autoplay, pauses on hover / hidden tab, dots with progress), Gallery with group tabs and a full-screen viewer, Live & videos section, LIVE pill in the top bar. Settings → Public home page has editors for all three (uploads with progress; big photos made smaller in the browser).
+- Leaderboard: **Match history** (`GET /api/matches/history`: search player, game, type, days, paging); the result window shows the outcome before saving and has **Clear result** for tournament matches.
+- 178 tests (new `home-v160.test.ts`, 6). Guide: `docs/32-home-page-banners-gallery-live.md`.
+
+## 2026-11-30 — Score keepers, results to check, corrections and rankings adjustments
+- Migration 0015: `customers.score_keeper`; `matches.entered_by`, `verified_at`, `verified_by` (existing completed results marked verified); `leaderboard_adjustments` (game + customer: rating, points, excluded, note).
+- New permission `competitions.admin` (admins and managers by default). Staff results are final at once. Player-confirmed friendlies and score-keeper results count straight away but are unverified until made final (`GET /api/matches/to-check`, `POST /api/matches/verify`). A final result can only be changed or deleted by its recorder or `competitions.admin` (`assertMayChange`); score keepers can change their entries only while unverified.
+- `clearResult(..., { cascade })`: clears dependent knockout results recursively (next round, third place), or for a group match deletes the knockout stage (redrawn when the groups finish). Clearing a semi now also removes the loser from the third-place match. `reopenTournament`: completed → live, places and champion reset; blocked once a prize was paid.
+- Leaderboard: `applyAdjustments` (rating always, points on the all-time board), excluded players removed (staff get an `excluded` list); also used for Find-match ratings.
+- Portal: score keepers get **More → Score keeper** (matches to play and their unchecked entries; score, penalties, walkover). Staff: Leaderboard **To check** and **Score keepers**, **Make final** in the result boxes, **Adjust rankings** on the player window, **Reopen to correct** and **Clear this + later results** in tournaments. Guide: `docs/31-score-keepers-and-rankings-admin.md`.
+- 172 tests (new `scores-v150.test.ts`, 5).
+
+## 2026-11-30 — How-to video series (customer app, 32 parts); phone-width fixes in the portal
+- `videos/customer-app/`: HyperFrames project for 32 vertical (1080×1920) motion-graphics videos, 14–28 s each, rendered to `docs/videos/customer-app/` plus `00-full-series.mp4`. Each part has the ZENAA MEGA GAMES intro, the real portal on a phone with tap and highlight animations, captions, a Kokoro voice-over and a "Next part" ending. Screens are from a local demo copy with made-up players. Guide: `docs/30-how-to-videos.md`.
+- Wide version: `LAYOUT=landscape` makes 1920×1080 pages in `videos/customer-app/episodes-landscape/` (phone on the right, title and captions on the left, logo beside the intro title) and renders them to `docs/videos/customer-app-landscape/`. Same parts, names and voice-over.
+- Portal fix: the signed-in top bar (wallet + theme switch + avatar) was 421 px wide, so phones narrower than that zoomed the whole page out and cut off the avatar. The theme switch is now hidden in the top bar on phones and is on the More page ("Light or dark"). Checked at 390 and 360 px: no page wider than the screen.
+- Portal fix: the "Playing now" clock was squeezed to "4:5" beside the Pause / Time / Stop buttons on phones. The clock keeps its width and the buttons wrap below.
+
 ## 2026-11-27 — v1.4.0 Play packages with speaker announcement; ZENAA MoMo 1.3 "Other apps"
 - Migration 0014: `promo_packages` (goal spend|time, target, period day|week|month|once, bonus money and/or minutes, dates, announce + message, showInPortal) and `promo_package_awards` (unique package+customer+period key).
 - `services/promo-packages.ts`: `checkPackages` runs after session start/extend/end/settle/reduce/expire, pay tab, and saved-time purchase. Spend = payments of kind session/extension. Time = `accumulatedSeconds` of ended sessions. Both count only since the latest of period start, package start and package creation. Pays wallet `bonus` and/or time `adjust`, then audits, announces (alert `sound: 'promo'`, `speak` from the template with `{name}`/`{package}`) and pushes a notification.

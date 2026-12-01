@@ -4,17 +4,17 @@
  *   /api/public/*                                                                 — anyone (if enabled)
  *   /api/portal/competitions/*, /api/portal/matchmaking/*, /api/portal/tournaments — signed-in players
  */
-import { and, asc, eq, ilike, ne, or } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { actorOf } from '../auth/plugin.js';
-import type { Ctx } from '../context.js';
-import { customers, games, matches } from '../db/schema.js';
+import { requirePermission, type Ctx } from '../context.js';
+import { customers, games, leaderboardAdjustments, matches, tournaments } from '../db/schema.js';
 import { badRequest, forbidden, notFound, parse } from '../lib/errors.js';
 import { audit } from '../services/audit.js';
 import { getSettings } from '../services/settings.js';
 import { activeGames, getGame, loadPlayers, ref } from '../competitions/common.js';
-import { headToHead, leaderboard, recentResults } from '../competitions/leaderboard.js';
+import { headToHead, leaderboard, matchView, recentResults } from '../competitions/leaderboard.js';
 import {
   acceptRequest,
   cancelRequest,
@@ -39,7 +39,12 @@ import {
   payPrize,
   recordResult,
   removeEntry,
+  reopenTournament,
+  matchHistory,
+  resultsToCheck,
+  ResultSchema,
   setTournamentStatus,
+  verifyResults,
   startTournament,
   tournamentDetail,
   updateTournament,
@@ -61,8 +66,21 @@ const GameBody = z.object({
   sortOrder: z.number().int().default(0),
 });
 
+const AdjustBody = z.object({
+  gameId: z.string().uuid(),
+  customerId: z.string().uuid(),
+  rating: z.number().int().min(-2000).max(2000).default(0),
+  points: z.number().int().min(-10000).max(10000).default(0),
+  excluded: z.boolean().default(false),
+  note: z.string().trim().max(200).nullish(),
+});
+
+/** What a score keeper may send: a score (with penalties for a level knockout) or a walkover. */
+const KeeperResult = ResultSchema.pick({ homeScore: true, awayScore: true, homePens: true, awayPens: true, walkoverWinnerId: true, note: true });
+
 export async function competitionRoutes(app: FastifyInstance, ctx: Ctx) {
   const manage = { preHandler: app.auth('competitions.manage') };
+  const admin = { preHandler: app.auth('competitions.admin') };
   const view = { preHandler: app.auth() };
   const player = { preHandler: app.customerAuth() };
 
@@ -100,7 +118,62 @@ export async function competitionRoutes(app: FastifyInstance, ctx: Ctx) {
   });
   app.post('/api/matches', manage, async (req) => createFriendly(ctx, actorOf(req), req.body));
   app.put<{ Params: { id: string } }>('/api/matches/:id/result', manage, async (req) => recordResult(ctx, actorOf(req), req.params.id, req.body));
-  app.post<{ Params: { id: string } }>('/api/matches/:id/clear', manage, async (req) => clearResult(ctx, actorOf(req), req.params.id));
+  app.post<{ Params: { id: string } }>('/api/matches/:id/clear', manage, async (req) => {
+    const b = parse(z.object({ cascade: z.boolean().default(false) }), req.body ?? {});
+    if (b.cascade) requirePermission(actorOf(req), 'competitions.admin', 'clear later results');
+    return clearResult(ctx, actorOf(req), req.params.id, { cascade: b.cascade });
+  });
+
+  // ── Rankings admin: check results, reopen tournaments, adjust the rankings, score keepers ──
+  app.get('/api/matches/history', view, async (req) => matchHistory(ctx, req.query));
+  app.get('/api/matches/to-check', admin, async (req) => {
+    const q = parse(z.object({ gameId: z.string().uuid().optional() }), req.query);
+    return resultsToCheck(ctx, q);
+  });
+  app.post('/api/matches/verify', admin, async (req) => {
+    const b = parse(z.object({ ids: z.array(z.string().uuid()).max(500) }), req.body);
+    return verifyResults(ctx, actorOf(req), b.ids);
+  });
+  app.post<{ Params: { id: string } }>('/api/tournaments/:id/reopen', admin, async (req) => reopenTournament(ctx, actorOf(req), req.params.id));
+  app.get('/api/leaderboard/adjustments', admin, async (req) => {
+    const q = parse(z.object({ gameId: z.string().uuid() }), req.query);
+    const rows = await ctx.db.select().from(leaderboardAdjustments).where(eq(leaderboardAdjustments.gameId, q.gameId));
+    const players = await loadPlayers(ctx.db, rows.map((r) => r.customerId));
+    return rows.map((r) => ({ ...r, player: ref(players.get(r.customerId), true) }));
+  });
+  app.put('/api/leaderboard/adjustments', admin, async (req) => {
+    const b = parse(AdjustBody, req.body);
+    await getGame(ctx.db, b.gameId);
+    const where = and(eq(leaderboardAdjustments.gameId, b.gameId), eq(leaderboardAdjustments.customerId, b.customerId));
+    const [before] = await ctx.db.select().from(leaderboardAdjustments).where(where);
+    if (!b.rating && !b.points && !b.excluded) {
+      await ctx.db.delete(leaderboardAdjustments).where(where);
+    } else {
+      const v = { rating: b.rating, points: b.points, excluded: b.excluded, note: b.note ?? null, updatedBy: req.staff!.id, updatedAt: ctx.clock.now() };
+      if (before) await ctx.db.update(leaderboardAdjustments).set(v).where(where);
+      else await ctx.db.insert(leaderboardAdjustments).values({ gameId: b.gameId, customerId: b.customerId, ...v });
+    }
+    await audit(ctx.db, actorOf(req), 'leaderboard.adjust', { type: 'customer', id: b.customerId }, {
+      gameId: b.gameId,
+      before: before ? { rating: before.rating, points: before.points, excluded: before.excluded } : null,
+      after: { rating: b.rating, points: b.points, excluded: b.excluded },
+      note: b.note ?? null,
+    });
+    ctx.bus.emit({ type: 'competitions.changed' });
+    return { ok: true };
+  });
+  app.get('/api/score-keepers', manage, async () => {
+    const rows = await ctx.db.select({ id: customers.id }).from(customers).where(eq(customers.scoreKeeper, true));
+    const players = await loadPlayers(ctx.db, rows.map((r) => r.id));
+    return rows.map((r) => ref(players.get(r.id), true)).filter(Boolean);
+  });
+  app.put<{ Params: { id: string } }>('/api/score-keepers/:id', admin, async (req) => {
+    const b = parse(z.object({ on: z.boolean() }), req.body);
+    const [c] = await ctx.db.update(customers).set({ scoreKeeper: b.on }).where(eq(customers.id, req.params.id)).returning({ id: customers.id });
+    if (!c) throw notFound('Customer');
+    await audit(ctx.db, actorOf(req), b.on ? 'scorekeeper.add' : 'scorekeeper.remove', { type: 'customer', id: c.id });
+    return { ok: true };
+  });
   app.delete<{ Params: { id: string } }>('/api/matches/:id', manage, async (req) => deleteMatch(ctx, actorOf(req), req.params.id));
 
   // ── Tournaments ──
@@ -231,6 +304,55 @@ export async function competitionRoutes(app: FastifyInstance, ctx: Ctx) {
     ctx.bus.emit({ type: 'competitions.changed' });
     return { ok: true };
   });
+  // ── Score keepers (players staff trust to enter results; staff check them later) ──
+  const keeper = async (req: FastifyRequest) => {
+    const [c] = await ctx.db.select({ on: customers.scoreKeeper }).from(customers).where(eq(customers.id, me(req)));
+    if (!c?.on) throw forbidden('Only score keepers can enter results — ask staff');
+    return me(req);
+  };
+  app.get('/api/portal/score-keeper/matches', player, async (req) => {
+    await keeper(req);
+    const live = await ctx.db.select({ id: tournaments.id, name: tournaments.name }).from(tournaments).where(eq(tournaments.status, 'live'));
+    const liveIds = live.map((t) => t.id);
+    const open = await ctx.db
+      .select()
+      .from(matches)
+      .where(
+        and(
+          isNotNull(matches.homeId),
+          isNotNull(matches.awayId),
+          inArray(matches.status, ['scheduled', 'pending_confirmation']),
+          liveIds.length ? or(isNull(matches.tournamentId), inArray(matches.tournamentId, liveIds)) : isNull(matches.tournamentId),
+        ),
+      )
+      .orderBy(asc(matches.scheduledAt), asc(matches.number))
+      .limit(100);
+    // Results still waiting for staff: the keeper can correct them.
+    const unchecked = await ctx.db
+      .select()
+      .from(matches)
+      .where(and(eq(matches.status, 'completed'), isNull(matches.verifiedAt), isNotNull(matches.homeId), isNotNull(matches.awayId)))
+      .orderBy(desc(matches.updatedAt))
+      .limit(50);
+    const rows = [...open, ...unchecked.filter((m) => !m.tournamentId || liveIds.includes(m.tournamentId))];
+    const players = await loadPlayers(ctx.db, rows.flatMap((m) => [m.homeId, m.awayId]));
+    const gameRows = await ctx.db.select({ id: games.id, name: games.name, allowDraws: games.allowDraws, scoring: games.scoring }).from(games);
+    const gm = new Map(gameRows.map((g) => [g.id, g]));
+    const tn = new Map(live.map((t) => [t.id, t.name]));
+    return rows.map((m) => ({
+      ...matchView(m, players, false),
+      game: gm.get(m.gameId) ?? null,
+      tournamentName: m.tournamentId ? (tn.get(m.tournamentId) ?? null) : null,
+      knockout: m.stage === 'knockout' || m.stage === 'third_place',
+    }));
+  });
+  app.put<{ Params: { id: string } }>('/api/portal/score-keeper/matches/:id/result', player, async (req) => {
+    const id = await keeper(req);
+    const b = parse(KeeperResult, req.body);
+    const m = await recordResult(ctx, { staffId: null, ip: req.ip }, req.params.id, b, { keeperId: id });
+    return { ok: true, id: m.id };
+  });
+
   app.post<{ Params: { id: string } }>('/api/portal/matches/:id/report', player, async (req) => reportResult(ctx, me(req), req.params.id, req.body));
   app.post<{ Params: { id: string } }>('/api/portal/matches/:id/confirm', player, async (req) => respondToResult(ctx, me(req), req.params.id, true));
   app.post<{ Params: { id: string } }>('/api/portal/matches/:id/dispute', player, async (req) => respondToResult(ctx, me(req), req.params.id, false));

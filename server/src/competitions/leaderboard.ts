@@ -1,9 +1,9 @@
 import { and, desc, eq, isNotNull, or } from 'drizzle-orm';
 import type { Ctx } from '../context.js';
 import type { DbOrTx } from '../db/index.js';
-import { matches, tournaments } from '../db/schema.js';
+import { leaderboardAdjustments, matches, tournaments } from '../db/schema.js';
 import { getGame, loadPlayers, ref } from './common.js';
-import { computeStats, rankPlayers, type PlayedMatch, type SortKey } from './engine.js';
+import { computeStats, rankPlayers, tierFor, type PlayedMatch, type PlayerStats, type SortKey } from './engine.js';
 
 export type Period = 'all' | 'month' | 'week';
 
@@ -34,6 +34,28 @@ export async function playedMatches(db: DbOrTx, gameId: string): Promise<PlayedM
     }));
 }
 
+export type Adjustment = typeof leaderboardAdjustments.$inferSelect;
+
+export async function loadAdjustments(db: DbOrTx, gameId: string) {
+  const rows = await db.select().from(leaderboardAdjustments).where(eq(leaderboardAdjustments.gameId, gameId));
+  return new Map(rows.map((r) => [r.customerId, r]));
+}
+
+/** Staff corrections on top of the match maths: rating (always) and points (all-time board only). */
+export function applyAdjustments(stats: Map<string, PlayerStats>, adj: Map<string, Adjustment>, opts: { allTime: boolean }) {
+  for (const [id, a] of adj) {
+    const s = stats.get(id);
+    if (!s) continue;
+    if (a.rating) {
+      s.rating += a.rating;
+      s.peakRating = Math.max(s.peakRating, s.rating);
+      s.tier = tierFor(s.rating);
+    }
+    if (a.points && opts.allTime) s.points += a.points;
+  }
+  return stats;
+}
+
 export async function leaderboard(
   ctx: Ctx,
   opts: { gameId?: string | null; period?: Period; sort?: SortKey; limit?: number; staff?: boolean; viewerId?: string | null },
@@ -44,6 +66,8 @@ export async function leaderboard(
   const from = periodStart(period, now);
   const all = await playedMatches(ctx.db, game.id);
   const stats = computeStats(all, { from, changeSince: from ?? new Date(now.getTime() - 7 * 86_400_000) });
+  const adj = await loadAdjustments(ctx.db, game.id);
+  applyAdjustments(stats, adj, { allTime: period === 'all' });
   const players = await loadPlayers(ctx.db, [...stats.keys()]);
   const champs = await ctx.db
     .select({ championId: tournaments.championId })
@@ -52,10 +76,21 @@ export async function leaderboard(
   const titles = new Map<string, number>();
   for (const c of champs) titles.set(c.championId!, (titles.get(c.championId!) ?? 0) + 1);
 
-  const visible = [...stats.values()].filter((s) => opts.staff || !players.get(s.customerId)?.hidden || s.customerId === opts.viewerId);
+  const excluded = [...stats.values()].filter((s) => adj.get(s.customerId)?.excluded);
+  const visible = [...stats.values()].filter(
+    (s) => !adj.get(s.customerId)?.excluded && (opts.staff || !players.get(s.customerId)?.hidden || s.customerId === opts.viewerId),
+  );
   const ranked = rankPlayers(visible, opts.sort ?? (period === 'all' ? 'rating' : 'points')).map((s) => {
     const p = players.get(s.customerId);
-    return { ...s, player: ref(p, !!opts.staff), name: p?.name ?? '?', avatarUrl: p && (opts.staff || !p.hidden) ? p.avatarUrl : null, titles: titles.get(s.customerId) ?? 0 };
+    const a = adj.get(s.customerId);
+    return {
+      ...s,
+      player: ref(p, !!opts.staff),
+      name: p?.name ?? '?',
+      avatarUrl: p && (opts.staff || !p.hidden) ? p.avatarUrl : null,
+      titles: titles.get(s.customerId) ?? 0,
+      ...(opts.staff && a && (a.rating || a.points) ? { adjustment: { rating: a.rating, points: a.points, note: a.note } } : {}),
+    };
   });
 
   // Highlights for the window.
@@ -90,6 +125,10 @@ export async function leaderboard(
     totals: { matches: windowMatches.length, goals: windowMatches.reduce((t, m) => t + m.homeScore + m.awayScore, 0), players: ranked.length },
     rows: ranked.slice(0, opts.limit ?? 100),
     me,
+    /** Staff only: players taken off the rankings. */
+    excluded: opts.staff
+      ? excluded.map((s) => ({ customerId: s.customerId, name: players.get(s.customerId)?.name ?? '?', player: ref(players.get(s.customerId), true), note: adj.get(s.customerId)?.note ?? null }))
+      : undefined,
     highlights,
   };
 }
@@ -130,6 +169,9 @@ export function matchView(m: typeof matches.$inferSelect, players: Awaited<Retur
     winnerId: m.winnerId,
     walkover: m.walkover,
     reportedBy: m.reportedBy,
+    /** Checked by staff. Unchecked results count but can still be changed by the score keeper. */
+    final: m.status === 'completed' ? !!m.verifiedAt : false,
+    enteredById: m.enteredBy,
     stationId: m.stationId,
     scheduledAt: m.scheduledAt?.toISOString() ?? null,
     playedAt: m.playedAt?.toISOString() ?? null,
