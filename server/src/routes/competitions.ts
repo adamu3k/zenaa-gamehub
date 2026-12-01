@@ -21,6 +21,7 @@ import {
   createFriendly,
   createRequest,
   deleteMatch,
+  recordSeries,
   listRequests,
   myOpenMatches,
   reportResult,
@@ -32,6 +33,9 @@ import {
 import {
   addEntry,
   clearResult,
+  createFieldMatch,
+  guestSignup,
+  websiteTournaments,
   createTournament,
   deleteTournament,
   listTournaments,
@@ -60,8 +64,13 @@ const BoardQuery = z.object({
 const GameBody = z.object({
   name: z.string().trim().min(2).max(60),
   shortName: z.string().trim().max(16).nullish(),
-  scoring: z.enum(['goals', 'points', 'rounds']).default('goals'),
+  scoring: z.enum(['goals', 'points', 'rounds', 'kills', 'score']).default('goals'),
   allowDraws: z.boolean().default(true),
+  /** duel = 1 v 1 with a score; field = 1–8 players finish in places (racing, battle royale, 4-player fighting, solo runs). */
+  mode: z.enum(['duel', 'field']).default('duel'),
+  playersPerMatch: z.number().int().min(1).max(8).default(2),
+  category: z.enum(['football', 'basketball', 'fighting', 'racing', 'shooter', 'wrestling', 'battle_royale', 'sports', 'adventure', 'other']).default('other'),
+  placePoints: z.array(z.number().int().min(0).max(1000)).max(8).default([]),
   active: z.boolean().default(true),
   sortOrder: z.number().int().default(0),
 });
@@ -116,7 +125,11 @@ export async function competitionRoutes(app: FastifyInstance, ctx: Ctx) {
     const q = parse(z.object({ gameId: z.string().uuid(), a: z.string().uuid(), b: z.string().uuid() }), req.query);
     return headToHead(ctx, q.gameId, q.a, q.b, true);
   });
-  app.post('/api/matches', manage, async (req) => createFriendly(ctx, actorOf(req), req.body));
+  app.post('/api/matches', manage, async (req) =>
+    req.body && typeof req.body === 'object' && 'field' in req.body ? createFieldMatch(ctx, actorOf(req), req.body) : createFriendly(ctx, actorOf(req), req.body),
+  );
+  /** Many matches between the same two players at once (e.g. 20 games with their goals). */
+  app.post('/api/matches/series', manage, async (req) => recordSeries(ctx, actorOf(req), req.body));
   app.put<{ Params: { id: string } }>('/api/matches/:id/result', manage, async (req) => recordResult(ctx, actorOf(req), req.params.id, req.body));
   app.post<{ Params: { id: string } }>('/api/matches/:id/clear', manage, async (req) => {
     const b = parse(z.object({ cascade: z.boolean().default(false) }), req.body ?? {});
@@ -219,7 +232,7 @@ export async function competitionRoutes(app: FastifyInstance, ctx: Ctx) {
   };
   app.get('/api/public/games', async () => {
     await publicOn();
-    return (await activeGames(ctx.db)).map((g) => ({ id: g.id, name: g.name, shortName: g.shortName, scoring: g.scoring }));
+    return (await activeGames(ctx.db)).map((g) => ({ id: g.id, name: g.name, shortName: g.shortName, scoring: g.scoring, mode: g.mode, playersPerMatch: g.playersPerMatch, category: g.category }));
   });
   app.get('/api/public/leaderboard', async (req) => {
     await publicOn();
@@ -239,6 +252,22 @@ export async function competitionRoutes(app: FastifyInstance, ctx: Ctx) {
     await publicOn();
     return tournamentDetail(ctx, req.params.id);
   });
+  /** Home page "Tournaments" section (shown even when the leaderboard is not public). */
+  app.get('/api/public/site-tournaments', async (_req, reply) => {
+    reply.header('cache-control', 'public, max-age=30');
+    return websiteTournaments(ctx);
+  });
+  // Free tournaments: sign up from the website with name + phone (no account). A few tries per hour per address.
+  const tries = new Map<string, number[]>();
+  app.post<{ Params: { id: string } }>('/api/public/tournaments/:id/signup', async (req) => {
+    const now = Date.now();
+    const recent = (tries.get(req.ip) ?? []).filter((x) => now - x < 3_600_000);
+    if (recent.length >= 8) throw forbidden('Too many sign-ups from this connection — try again later or sign up at the counter');
+    tries.set(req.ip, [...recent, now]);
+    if (tries.size > 5000) tries.clear();
+    if (!z.string().uuid().safeParse(req.params.id).success) throw notFound('Tournament');
+    return guestSignup(ctx, req.params.id, req.body, req.ip);
+  });
 
   // ── Players (portal) ──
   const me = (req: FastifyRequest) => req.customer!.id;
@@ -247,7 +276,9 @@ export async function competitionRoutes(app: FastifyInstance, ctx: Ctx) {
     if (!(await getSettings(ctx.db)).matchmakingEnabled) throw forbidden('Find match is switched off');
   };
 
-  app.get('/api/portal/competitions/games', player, async () => (await activeGames(ctx.db)).map((g) => ({ id: g.id, name: g.name, scoring: g.scoring, allowDraws: g.allowDraws })));
+  app.get('/api/portal/competitions/games', player, async () =>
+    (await activeGames(ctx.db)).map((g) => ({ id: g.id, name: g.name, shortName: g.shortName, scoring: g.scoring, allowDraws: g.allowDraws, mode: g.mode, playersPerMatch: g.playersPerMatch, category: g.category })),
+  );
   app.get('/api/portal/competitions/leaderboard', player, async (req) => {
     const q = parse(BoardQuery, req.query);
     return leaderboard(ctx, { ...q, limit: Math.min(q.limit, 100), viewerId: me(req) });

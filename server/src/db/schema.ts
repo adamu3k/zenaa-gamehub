@@ -608,9 +608,17 @@ export const games = pgTable('games', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull().unique(),
   shortName: text('short_name'),
-  /** goals (football), points (basketball), rounds (fighting games). Only changes labels. */
+  /** goals (football), points (basketball), rounds (fighting games), kills (shooters), score. Only changes labels. */
   scoring: text('scoring').notNull().default('goals'),
   allowDraws: boolean('allow_draws').notNull().default(true),
+  /** duel = one against one with a score; field = 1 to 8 players finish in places (racing, battle royale, party / 4-player fighting, solo high-score runs). */
+  mode: text('mode').notNull().default('duel'),
+  /** Field games: usual number of players in one race / heat (1 = one player alone, best score wins). */
+  playersPerMatch: integer('players_per_match').notNull().default(2),
+  /** football, basketball, fighting, racing, shooter, wrestling, battle_royale, sports, adventure, other. */
+  category: text('category').notNull().default('other'),
+  /** Field games: leaderboard points for 1st, 2nd, 3rd … (empty = 10, 6, 4, 3, 2, 1). */
+  placePoints: jsonb('place_points').$type<number[]>().notNull().default([]),
   /** How two players meet online in this game (shown in Find match). */
   onlineHowTo: text('online_how_to'),
   active: boolean('active').notNull().default(true),
@@ -618,7 +626,7 @@ export const games = pgTable('games', {
   createdAt: ts('created_at').notNull().defaultNow(),
 });
 
-export const tournamentFormat = pgEnum('tournament_format', ['knockout', 'league', 'groups_knockout']);
+export const tournamentFormat = pgEnum('tournament_format', ['knockout', 'league', 'groups_knockout', 'heats', 'points']);
 export const tournamentStatus = pgEnum('tournament_status', ['draft', 'registration', 'live', 'completed', 'cancelled']);
 
 export type Prize = { place: number; amount: number; label?: string };
@@ -642,6 +650,16 @@ export const tournaments = pgTable('tournaments', {
   thirdPlaceMatch: boolean('third_place_match').notNull().default(false),
   pointsWin: integer('points_win').notNull().default(3),
   pointsDraw: integer('points_draw').notNull().default(1),
+  /** Heats / points formats: players in one race or heat (1 = everyone plays alone for a score). */
+  playersPerMatch: integer('players_per_match').notNull().default(4),
+  /** Heats: how many from each heat go through to the next round. */
+  advancePerMatch: integer('advance_per_match').notNull().default(2),
+  /** Points format: how many rounds everyone plays. */
+  pointRounds: integer('point_rounds').notNull().default(3),
+  /** Points for 1st, 2nd, 3rd … in a heat (empty = the game's, else 10, 6, 4, 3, 2, 1). */
+  placePoints: jsonb('place_points').$type<number[]>().notNull().default([]),
+  /** Banner picture for the home page and the app. */
+  bannerUrl: text('banner_url'),
   entryFee: money('entry_fee').notNull().default(0),
   prizes: jsonb('prizes').$type<Prize[]>().notNull().default([]),
   /** Customers can register themselves in the portal while status is "registration". */
@@ -708,6 +726,8 @@ export const matches = pgTable(
     homePens: integer('home_pens'),
     awayPens: integer('away_pens'),
     winnerId: uuid('winner_id').references(() => customers.id),
+    /** Field match: the players are in match_players (home / away stay empty). */
+    field: boolean('field').notNull().default(false),
     /** Bye or forfeit: no score, counts for advancement only. */
     walkover: boolean('walkover').notNull().default(false),
     status: matchStatus('status').notNull().default('scheduled'),
@@ -735,6 +755,25 @@ export const matches = pgTable(
     index('matches_home_idx').on(t.homeId),
     index('matches_away_idx').on(t.awayId),
   ],
+);
+
+/** Players in a field match (race, heat, battle royale, solo run): finishing place and optional score. */
+export const matchPlayers = pgTable(
+  'match_players',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    matchId: uuid('match_id')
+      .notNull()
+      .references(() => matches.id, { onDelete: 'cascade' }),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => customers.id),
+    /** Order in the heat (lane / seat). */
+    slot: integer('slot').notNull().default(0),
+    place: integer('place'),
+    score: integer('score'),
+  },
+  (t) => [uniqueIndex('match_players_unique').on(t.matchId, t.customerId), index('match_players_customer_idx').on(t.customerId)],
 );
 
 /** Staff corrections to a player's ranking in one game, on top of what the matches give. */

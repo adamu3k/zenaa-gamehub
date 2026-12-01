@@ -7,6 +7,8 @@ import { BoardTable, FormDots, Highlights, Podium, ResultFeed, TierBadge, type B
 import { del, get, patch, post, put } from '../lib/api';
 import { useApp } from '../lib/app-context';
 import { CustomerPicker } from './Stations';
+import { EditFieldModal, GamesModal, RecordFieldForm, SeriesForm, gameTypeLine } from './LeaderboardField';
+import { fieldSummary, isField, isSolo } from '../competitions/ui';
 
 export function useGames() {
   return useQuery({ queryKey: ['competitions', 'games'], queryFn: () => get<any[]>('/api/games'), staleTime: 60_000 });
@@ -111,26 +113,35 @@ export function LeaderboardPage() {
           </div>
         </div>
         {b && b.rows.some((r) => !r.provisional) ? (
-          <Podium rows={b.rows} onPick={setPlayer} />
+          <Podium rows={b.rows} onPick={setPlayer} mode={b.game.mode} />
         ) : (
           <div className="cx-hero-empty">
             <Gamepad size={34} />
             <div style={{ fontWeight: 700, marginTop: 6 }}>No ranked players yet</div>
-            <div style={{ fontSize: 13 }}>Players get a rank after 3 recorded matches. Record results here, run a tournament, or let players use Find match.</div>
+            <div style={{ fontSize: 13 }}>
+              Players get a rank after 3 recorded {isField(b?.game) ? 'races' : 'matches'}. Record results here, run a tournament{isField(b?.game) ? '' : ', or let players use Find match'}.
+            </div>
           </div>
         )}
       </div>
       <ErrorBox error={board.error || games.error} />
-      {b && <Highlights h={b.highlights} totals={b.totals} />}
+      {b && <Highlights h={b.highlights} totals={b.totals} mode={b.game.mode} />}
       <div className="grid two-col">
         <div className="card">
           <div className="card-head">
             <h2>Rankings</h2>
             <span className="dim" style={{ fontSize: 12 }}>
-              {period === 'all' ? 'Sorted by rating · arrows show the last 7 days' : 'Sorted by points (3 win, 1 draw) this period'}
+              {b && isSolo(b.game)
+                ? 'Sorted by best score'
+                : period === 'all'
+                  ? 'Sorted by rating · arrows show the last 7 days'
+                  : isField(b?.game)
+                    ? 'Sorted by points for places this period'
+                    : 'Sorted by points (3 win, 1 draw) this period'}
+              {b ? ` · ${gameTypeLine(b.game)}` : ''}
             </span>
           </div>
-          {b && <BoardTable rows={b.rows} onPick={setPlayer} scoring={b.game.scoring} showCode />}
+          {b && <BoardTable rows={b.rows} onPick={setPlayer} scoring={b.game.scoring} game={b.game} showCode />}
           {b?.excluded && b.excluded.length > 0 && (
             <div className="card-pad" style={{ borderTop: '1px solid var(--border)' }}>
               <div className="dim" style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>TAKEN OFF THE RANKINGS</div>
@@ -176,12 +187,17 @@ export function LeaderboardPage() {
         </div>
       </div>
       {recording && <RecordResultModal gameId={gameId} games={games.data ?? []} onClose={() => setRecording(false)} />}
-      {managing && <GamesModal onClose={() => setManaging(false)} />}
-      {player && b && <PlayerModal row={player} gameId={b.game.id} gameName={b.game.name} onClose={() => setPlayer(null)} />}
+      {managing && <GamesModal games={games.data ?? []} onClose={() => setManaging(false)} />}
+      {player && b && <PlayerModal row={player} gameId={b.game.id} gameName={b.game.name} game={b.game} onClose={() => setPlayer(null)} />}
       {checking && <ToCheckModal items={toCheck.data ?? []} onEdit={(m) => setEditing(m)} onClose={() => setChecking(false)} />}
       {keepers && <ScoreKeepersModal onClose={() => setKeepers(false)} />}
       {history && <HistoryModal games={games.data ?? []} gameId={gameId} onEdit={(m) => setEditing(m)} onClose={() => setHistory(false)} />}
-      {editing && <EditResultModal match={editing} onClose={() => setEditing(null)} />}
+      {editing &&
+        (editing.field ? (
+          <EditFieldModal match={editing} solo={isSolo(games.data?.find((g) => g.id === editing.gameId))} onClose={() => setEditing(null)} />
+        ) : (
+          <EditResultModal match={editing} onClose={() => setEditing(null)} />
+        ))}
     </>
   );
 }
@@ -196,6 +212,7 @@ function RecordResultModal({ gameId, games, onClose }: { gameId: string; games: 
   const [as, setAs] = useState('');
   const [note, setNote] = useState('');
   const game = games.find((x) => x.id === g);
+  const [tab, setTab] = useState<'one' | 'series'>('one');
   const m = useMutation({
     mutationFn: () => post('/api/matches', { gameId: g, homeId: home.id, awayId: away.id, homeScore: Number(hs), awayScore: Number(as), note: note || null }),
     onSuccess: () => {
@@ -205,6 +222,44 @@ function RecordResultModal({ gameId, games, onClose }: { gameId: string; games: 
     },
   });
   const valid = home && away && home.id !== away.id && hs !== '' && as !== '' && (game?.allowDraws || hs !== as);
+  const gamePick = (
+    <Field label="Game">
+      <select className="select" value={g} onChange={(e) => setG(e.target.value)}>
+        {games.map((x) => (
+          <option key={x.id} value={x.id}>
+            {x.name} — {gameTypeLine(x)}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+  if (game && isField(game)) {
+    return (
+      <Modal title={isSolo(game) ? 'Record scores' : 'Record a race / match'} onClose={onClose}>
+        {gamePick}
+        <RecordFieldForm key={game.id} game={game} onSaved={onClose} />
+      </Modal>
+    );
+  }
+  const tabs = (
+    <div className="segmented" style={{ marginBottom: 4 }}>
+      <button type="button" className={tab === 'one' ? 'on' : ''} onClick={() => setTab('one')}>
+        One match
+      </button>
+      <button type="button" className={tab === 'series' ? 'on' : ''} onClick={() => setTab('series')}>
+        Many matches (series)
+      </button>
+    </div>
+  );
+  if (game && tab === 'series') {
+    return (
+      <Modal title="Record a series of matches" onClose={onClose}>
+        {gamePick}
+        {tabs}
+        <SeriesForm key={game.id} game={game} onSaved={onClose} />
+      </Modal>
+    );
+  }
   return (
     <Modal
       title="Record a match result"
@@ -221,15 +276,8 @@ function RecordResultModal({ gameId, games, onClose }: { gameId: string; games: 
       }
     >
       <ErrorBox error={m.error} />
-      <Field label="Game">
-        <select className="select" value={g} onChange={(e) => setG(e.target.value)}>
-          {games.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.name}
-            </option>
-          ))}
-        </select>
-      </Field>
+      {gamePick}
+      {tabs}
       <Field label="Player 1 (home)">
         <CustomerPicker value={home} onChange={setHome} />
       </Field>
@@ -359,7 +407,8 @@ function EditResultModal({ match, onClose }: { match: any; onClose(): void }) {
   );
 }
 
-function PlayerModal({ row, gameId, gameName, onClose }: { row: BoardRow; gameId: string; gameName: string; onClose(): void }) {
+function PlayerModal({ row, gameId, gameName, game, onClose }: { row: BoardRow; gameId: string; gameName: string; game?: any; onClose(): void }) {
+  const field = isField(game);
   const { can } = useApp();
   const [vs, setVs] = useState<any>(null);
   if ((row as any).excludedRow) {
@@ -387,12 +436,20 @@ function PlayerModal({ row, gameId, gameName, onClose }: { row: BoardRow; gameId
         <FormDots form={row.form} />
       </div>
       <div className="grid stats">
-        {[
-          ['Rating', row.rating, `peak ${(row as any).peakRating ?? row.rating}`],
-          ['Record', `${row.won}-${row.drawn}-${row.lost}`, `${row.winRate}% wins`],
-          ['Goals', `${row.gf}:${row.ga}`, `${row.cleanSheets} clean sheets`],
-          ['Best streak', `${row.longestWinStreak} W`, row.titles ? `${row.titles} title${row.titles > 1 ? 's' : ''}` : 'no titles yet'],
-        ].map(([l, v, s]) => (
+        {(field
+          ? [
+              ['Rating', row.rating, `peak ${(row as any).peakRating ?? row.rating}`],
+              [isSolo(game) ? 'Runs' : 'Wins', isSolo(game) ? row.played : row.won, isSolo(game) ? `best ${row.bestScore ?? '—'}` : `${row.podiums ?? 0} top-3 finishes of ${row.played}`],
+              [isSolo(game) ? 'Total score' : 'Points', isSolo(game) ? row.gf : row.points, row.avgPlace != null ? `average place ${row.avgPlace}` : `${row.gf} scored`],
+              ['Best streak', `${row.longestWinStreak} W`, row.titles ? `${row.titles} title${row.titles > 1 ? 's' : ''}` : 'no titles yet'],
+            ]
+          : [
+              ['Rating', row.rating, `peak ${(row as any).peakRating ?? row.rating}`],
+              ['Record', `${row.won}-${row.drawn}-${row.lost}`, `${row.winRate}% wins`],
+              ['Goals', `${row.gf}:${row.ga}`, `${row.cleanSheets} clean sheets`],
+              ['Best streak', `${row.longestWinStreak} W`, row.titles ? `${row.titles} title${row.titles > 1 ? 's' : ''}` : 'no titles yet'],
+            ]
+        ).map(([l, v, s]) => (
           <div key={l as string} className="card stat">
             <span className="stat-label">{l}</span>
             <span className="stat-value">{v}</span>
@@ -408,7 +465,7 @@ function PlayerModal({ row, gameId, gameName, onClose }: { row: BoardRow; gameId
           </div>
           <ResultFeed items={recent.data ?? []} highlightId={row.customerId} staff />
         </div>
-        <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {!field && <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <h2>Head-to-head</h2>
           <CustomerPicker value={vs} onChange={setVs} />
           {h2h.data && (
@@ -426,67 +483,7 @@ function PlayerModal({ row, gameId, gameName, onClose }: { row: BoardRow; gameId
               <ResultFeed items={h2h.data.matches} empty="They have not played each other yet" />
             </>
           )}
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-function GamesModal({ onClose }: { onClose(): void }) {
-  const qc = useQueryClient();
-  const games = useGames();
-  const [f, setF] = useState({ name: '', shortName: '', scoring: 'goals', allowDraws: true });
-  const add = useMutation({
-    mutationFn: () => post('/api/games', { ...f, shortName: f.shortName || null }),
-    onSuccess: () => {
-      setF({ name: '', shortName: '', scoring: 'goals', allowDraws: true });
-      qc.invalidateQueries({ queryKey: ['competitions'] });
-    },
-  });
-  const toggle = useMutation({
-    mutationFn: (g: any) => patch(`/api/games/${g.id}`, { active: !g.active }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['competitions'] }),
-  });
-  return (
-    <Modal title="Games" onClose={onClose}>
-      <ErrorBox error={add.error || toggle.error} />
-      <div className="card list">
-        {(games.data ?? []).map((g) => (
-          <div key={g.id} className="list-item">
-            <span>
-              <strong>{g.name}</strong> <span className="dim">· {g.scoring}{g.allowDraws ? ' · draws allowed' : ' · no draws'}</span>
-            </span>
-            <button className="btn btn-sm" onClick={() => toggle.mutate(g)}>
-              {g.active ? 'Hide' : 'Show'}
-            </button>
-          </div>
-        ))}
-      </div>
-      <h3>Add a game</h3>
-      <div className="form-grid">
-        <Field label="Name">
-          <input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="EA SPORTS FC 26" />
-        </Field>
-        <Field label="Short name">
-          <input className="input" value={f.shortName} onChange={(e) => setF({ ...f, shortName: e.target.value })} placeholder="FC 26" />
-        </Field>
-        <Field label="Scored in">
-          <select className="select" value={f.scoring} onChange={(e) => setF({ ...f, scoring: e.target.value })}>
-            <option value="goals">Goals (football)</option>
-            <option value="points">Points (basketball…)</option>
-            <option value="rounds">Rounds (fighting games)</option>
-          </select>
-        </Field>
-        <Field label="Draws">
-          <label className="check">
-            <input type="checkbox" checked={f.allowDraws} onChange={(e) => setF({ ...f, allowDraws: e.target.checked })} /> A match can end level
-          </label>
-        </Field>
-      </div>
-      <div>
-        <button className="btn btn-primary" disabled={f.name.trim().length < 2 || add.isPending} onClick={() => add.mutate()}>
-          Add game
-        </button>
+        </div>}
       </div>
     </Modal>
   );
@@ -719,19 +716,25 @@ function HistoryModal({ games, gameId, onEdit, onClose }: { games: any[]; gameId
           {items.map((m) => (
             <button key={m.id} type="button" className="list-item hist-row" onClick={() => onEdit(m)}>
               <span style={{ minWidth: 0, flex: '1 1 260px' }}>
+                {m.field ? (
+                  <strong>{fieldSummary(m, 8)}</strong>
+                ) : (
+                <>
                 <strong className={m.winnerId && m.winnerId === m.home?.id ? 'hist-win' : ''}>{m.home?.fullName ?? m.home?.name ?? '—'}</strong>{' '}
                 <span className="num" style={{ fontWeight: 800 }}>
                   {m.walkover ? 'walkover' : `${m.homeScore} – ${m.awayScore}`}
                   {m.homePens != null ? ` (${m.homePens}–${m.awayPens} pens)` : ''}
                 </span>{' '}
                 <strong className={m.winnerId && m.winnerId === m.away?.id ? 'hist-win' : ''}>{m.away?.fullName ?? m.away?.name ?? '—'}</strong>
+                </>
+                )}
                 <div className="dim" style={{ fontSize: 12 }}>
                   #{m.number} · {m.gameName} · {m.tournamentName ?? SOURCE_LABEL[m.source] ?? 'Friendly'}
                   {m.enteredBy ? ` (${m.enteredBy.name})` : ''}
                   {m.playedAt ? ` · ${new Date(m.playedAt).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}
                 </div>
               </span>
-              {!m.walkover && m.homeScore === m.awayScore && m.homePens == null && <span className="badge">Draw</span>}
+              {!m.field && !m.walkover && m.homeScore === m.awayScore && m.homePens == null && <span className="badge">Draw</span>}
               {m.final === false && <span className="badge hist-check">To check</span>}
               <span className="btn btn-sm">Edit</span>
             </button>

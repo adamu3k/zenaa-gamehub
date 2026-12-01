@@ -2,9 +2,9 @@
  * Public home page extras: uploaded pictures/videos (hero slides, gallery) and the "Live & videos" section
  * (a live stream link, the YouTube channel's newest videos and its live stream, read without an API key).
  */
-import { and, desc, eq, lt, notInArray, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, lt, notInArray, sql } from 'drizzle-orm';
 import { httpOf, type Actor, type Ctx } from '../context.js';
-import { siteMedia } from '../db/schema.js';
+import { siteMedia, tournaments } from '../db/schema.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { decodeEntities } from './newsfeed.js';
 import { type AppSettings, getKv, getSettings, setKv } from './settings.js';
@@ -44,13 +44,13 @@ export async function listMedia(ctx: Ctx) {
     .select({ id: siteMedia.id, kind: siteMedia.kind, mime: siteMedia.mime, size: siteMedia.size, name: siteMedia.name, createdAt: siteMedia.createdAt })
     .from(siteMedia)
     .orderBy(desc(siteMedia.createdAt));
-  const used = usedMediaIds((await getSettings(ctx.db)).website);
+  const used = await usedEverywhere(ctx, (await getSettings(ctx.db)).website);
   return rows.map((r) => ({ ...r, url: mediaPath(r.id), used: used.has(r.id) }));
 }
 
 export async function deleteMedia(ctx: Ctx, id: string) {
-  const used = usedMediaIds((await getSettings(ctx.db)).website);
-  if (used.has(id)) throw badRequest('This file is still on the home page. Remove it from the slides or gallery and save first.');
+  const used = await usedEverywhere(ctx, (await getSettings(ctx.db)).website);
+  if (used.has(id)) throw badRequest('This file is still in use (home page or a tournament banner). Remove it there and save first.');
   await ctx.db.delete(siteMedia).where(eq(siteMedia.id, id));
   cache.delete(id);
   return { ok: true };
@@ -73,9 +73,20 @@ export function usedMediaIds(w: AppSettings['website']) {
   return ids;
 }
 
+/** Home page files plus tournament banners. */
+export async function usedEverywhere(ctx: Ctx, w: AppSettings['website']) {
+  const ids = usedMediaIds(w);
+  const rows = await ctx.db.select({ url: tournaments.bannerUrl }).from(tournaments).where(isNotNull(tournaments.bannerUrl));
+  for (const r of rows) {
+    const m = /^\/api\/public\/media\/([0-9a-f-]{36})$/.exec(r.url ?? '');
+    if (m) ids.add(m[1]);
+  }
+  return ids;
+}
+
 /** After the home page is saved: uploads that are no longer used anywhere and are older than a day are removed. */
 export async function sweepUnusedMedia(ctx: Ctx, w: AppSettings['website']) {
-  const used = [...usedMediaIds(w)];
+  const used = [...(await usedEverywhere(ctx, w))];
   const old = new Date(ctx.clock.now().getTime() - 86_400_000);
   const conds = [lt(siteMedia.createdAt, old)];
   if (used.length) conds.push(notInArray(siteMedia.id, used));

@@ -4,7 +4,9 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { DeleteButton } from '../components/DeleteButton';
 import { ErrorBox, Field, Modal, PageHeader, Segmented } from '../components/ui';
-import { Avatar, Bracket, FORMAT_LABEL, GroupTables, placeLabel, ScoreLine, TStatus, type MatchV } from '../competitions/ui';
+import { Avatar, Bracket, FORMAT_LABEL, GroupTables, HeatRounds, isField, isSolo, placeLabel, PointsTableView, ScoreLine, TStatus, type MatchV } from '../competitions/ui';
+import { EditFieldModal } from './LeaderboardField';
+import { MediaPicker } from './SettingsHomeMedia';
 import { del, get, patch, post, put } from '../lib/api';
 import { useApp } from '../lib/app-context';
 import { formatDateTime, parseMoney, toMajorString } from '../lib/format';
@@ -89,6 +91,30 @@ export function TournamentsPage() {
   );
 }
 
+/** "16 players → 4 heats → 2 heats → final of 4" */
+function planHeats(players: number, size: number, advance: number) {
+  if (players < 2 || size < 2) return '';
+  const parts: string[] = [];
+  let left = players;
+  for (let i = 0; i < 12; i++) {
+    if (left <= size) {
+      parts.push(`final of ${left}`);
+      break;
+    }
+    const heats = Math.ceil(left / size);
+    const base = Math.floor(left / heats);
+    const extra = left % heats;
+    parts.push(`${heats} heats`);
+    let next = 0;
+    for (let h = 0; h < heats; h++) {
+      const sz = base + (h < extra ? 1 : 0);
+      next += sz <= 1 ? sz : Math.min(advance, sz - 1);
+    }
+    left = next;
+  }
+  return `With ${players} players: ${parts.join(' → ')}`;
+}
+
 function TournamentForm({ tournament, onClose, onSaved }: { tournament?: any; onClose(): void; onSaved?(t: any): void }) {
   const { settings, toast, money } = useApp();
   const qc = useQueryClient();
@@ -106,6 +132,11 @@ function TournamentForm({ tournament, onClose, onSaved }: { tournament?: any; on
     thirdPlaceMatch: tournament?.thirdPlaceMatch ?? true,
     pointsWin: String(tournament?.pointsWin ?? 3),
     pointsDraw: String(tournament?.pointsDraw ?? 1),
+    playersPerMatch: String(tournament?.playersPerMatch ?? 4),
+    advancePerMatch: String(tournament?.advancePerMatch ?? 2),
+    pointRounds: String(tournament?.pointRounds ?? 3),
+    placePoints: ((tournament?.placePoints as number[]) ?? []).join(', '),
+    bannerUrl: tournament?.bannerUrl ?? '',
     entryFee: toMajorString(tournament?.entryFee ?? 0, mu),
     prizes: ((tournament?.prizes as any[]) ?? [
       { place: 1, amount: 0 },
@@ -119,6 +150,17 @@ function TournamentForm({ tournament, onClose, onSaved }: { tournament?: any; on
   });
   const set = (k: keyof typeof f) => (e: any) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
   const gameId = f.gameId || games.data?.find((g) => g.active)?.id || '';
+  const game = games.data?.find((g) => g.id === gameId);
+  const fieldGame = isField(game);
+  const pickGame = (id: string) => {
+    const g = games.data?.find((x) => x.id === id);
+    // Race / solo games suit heats or points rounds; 1 v 1 games the classic formats.
+    const next = { ...f, gameId: id };
+    if (isField(g) && !['heats', 'points'].includes(f.format)) Object.assign(next, { format: isSolo(g) ? 'points' : 'heats', playersPerMatch: String(isSolo(g) ? 1 : Math.max(2, g.playersPerMatch || 4)) });
+    if (isSolo(g)) Object.assign(next, { format: 'points', playersPerMatch: '1' });
+    setF(next);
+  };
+  const heatsPlan = f.format === 'heats' ? planHeats(Number(f.maxPlayers) || 0, Number(f.playersPerMatch) || 2, Number(f.advancePerMatch) || 1) : '';
   const m = useMutation({
     mutationFn: () => {
       const prizes = f.prizes
@@ -142,6 +184,16 @@ function TournamentForm({ tournament, onClose, onSaved }: { tournament?: any; on
         thirdPlaceMatch: f.thirdPlaceMatch,
         pointsWin: Number(f.pointsWin),
         pointsDraw: Number(f.pointsDraw),
+        playersPerMatch: Number(f.playersPerMatch) || 2,
+        advancePerMatch: Number(f.advancePerMatch) || 1,
+        pointRounds: Number(f.pointRounds) || 1,
+        placePoints: f.placePoints
+          .split(/[,\s]+/)
+          .filter(Boolean)
+          .map(Number)
+          .filter((n) => Number.isFinite(n) && n >= 0)
+          .slice(0, 8),
+        bannerUrl: f.bannerUrl || null,
         entryFee,
         prizes,
         publicRegistration: f.publicRegistration,
@@ -149,7 +201,7 @@ function TournamentForm({ tournament, onClose, onSaved }: { tournament?: any; on
         description: f.description || null,
         rules: f.rules || null,
       };
-      if (started) for (const k of ['format', 'groupCount', 'advancePerGroup', 'doubleRoundRobin', 'thirdPlaceMatch', 'gameId', 'pointsWin', 'pointsDraw']) delete body[k];
+      if (started) for (const k of ['format', 'groupCount', 'advancePerGroup', 'doubleRoundRobin', 'thirdPlaceMatch', 'gameId', 'pointsWin', 'pointsDraw', 'playersPerMatch', 'advancePerMatch', 'pointRounds']) delete body[k];
       return tournament ? patch(`/api/tournaments/${tournament.id}`, body) : post('/api/tournaments', body);
     },
     onSuccess: (t: any) => {
@@ -182,10 +234,11 @@ function TournamentForm({ tournament, onClose, onSaved }: { tournament?: any; on
           <input className="input" autoFocus value={f.name} onChange={set('name')} placeholder="ZENAA FC Championship" />
         </Field>
         <Field label="Game">
-          <select className="select" value={gameId} onChange={set('gameId')} disabled={started}>
+          <select className="select" value={gameId} onChange={(e) => pickGame(e.target.value)} disabled={started}>
             {(games.data ?? []).map((g) => (
               <option key={g.id} value={g.id}>
                 {g.name}
+                {isField(g) ? (isSolo(g) ? ' (one player, score)' : ` (up to ${g.playersPerMatch} players)`) : ''}
               </option>
             ))}
           </select>
@@ -195,12 +248,51 @@ function TournamentForm({ tournament, onClose, onSaved }: { tournament?: any; on
             value={f.format}
             onChange={(v) => !started && setF({ ...f, format: v })}
             options={[
-              { value: 'knockout', label: 'Knockout cup' },
-              { value: 'league', label: 'League (everyone plays everyone)' },
-              { value: 'groups_knockout', label: 'Groups / divisions + knockout' },
+              ...(fieldGame
+                ? []
+                : [
+                    { value: 'knockout', label: 'Knockout cup (1 v 1)' },
+                    { value: 'league', label: 'League (everyone plays everyone)' },
+                    { value: 'groups_knockout', label: 'Groups / divisions + knockout' },
+                  ]),
+              { value: 'heats', label: 'Heats knockout (2–8 per heat, best go through)' },
+              { value: 'points', label: 'Points rounds (every round counts)' },
             ]}
           />
         </Field>
+        {(f.format === 'heats' || f.format === 'points') && (
+          <>
+            <Field label={f.format === 'heats' ? 'Players in each heat' : 'Players in each heat / race'} hint={f.format === 'points' ? '1 = everyone plays alone; best total score wins' : 'e.g. 4 for a 4-player race'}>
+              <select className="select" value={f.playersPerMatch} onChange={set('playersPerMatch')} disabled={started}>
+                {(f.format === 'heats' ? [2, 3, 4, 5, 6, 7, 8] : [1, 2, 3, 4, 5, 6, 7, 8]).map((n) => (
+                  <option key={n} value={n}>
+                    {n === 1 ? '1 (one player at a time)' : `${n} players`}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {f.format === 'heats' ? (
+              <Field label="Go through from each heat" hint={heatsPlan}>
+                <select className="select" value={f.advancePerMatch} onChange={set('advancePerMatch')} disabled={started}>
+                  {Array.from({ length: Math.max(1, Number(f.playersPerMatch) - 1) }, (_, i) => i + 1).map((n) => (
+                    <option key={n} value={n}>
+                      {n === 1 ? 'Only the winner' : `Top ${n}`}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            ) : (
+              <Field label="Rounds everyone plays" hint={Number(f.playersPerMatch) > 1 ? 'Heats are mixed each round' : 'Each player plays one run per round'}>
+                <input className="input" inputMode="numeric" value={f.pointRounds} onChange={set('pointRounds')} disabled={started} />
+              </Field>
+            )}
+            {Number(f.playersPerMatch) > 1 && (
+              <Field label="Points for 1st, 2nd, 3rd…" hint={f.format === 'heats' ? 'Used for the race leaderboard' : 'Empty = the game\'s points, else 10, 6, 4, 3, 2, 1'}>
+                <input className="input" value={f.placePoints} onChange={set('placePoints')} placeholder="10, 6, 4, 3, 2, 1" disabled={started} />
+              </Field>
+            )}
+          </>
+        )}
         <Field label="Maximum players">
           <input className="input" inputMode="numeric" value={f.maxPlayers} onChange={set('maxPlayers')} />
         </Field>
@@ -214,7 +306,7 @@ function TournamentForm({ tournament, onClose, onSaved }: { tournament?: any; on
             </Field>
           </>
         )}
-        {f.format !== 'knockout' && (
+        {['league', 'groups_knockout'].includes(f.format) && (
           <>
             <Field label="Points for a win / draw">
               <div style={{ display: 'flex', gap: 6 }}>
@@ -229,7 +321,7 @@ function TournamentForm({ tournament, onClose, onSaved }: { tournament?: any; on
             </Field>
           </>
         )}
-        {f.format !== 'league' && (
+        {['knockout', 'groups_knockout'].includes(f.format) && (
           <Field label="Knockout">
             <label className="check">
               <input type="checkbox" checked={f.thirdPlaceMatch} onChange={set('thirdPlaceMatch')} disabled={started} /> Third-place play-off
@@ -244,8 +336,14 @@ function TournamentForm({ tournament, onClose, onSaved }: { tournament?: any; on
         </Field>
         <Field label="Portal registration" full>
           <label className="check">
-            <input type="checkbox" checked={f.publicRegistration} onChange={set('publicRegistration')} /> Players can sign themselves up in the customer portal while registration is open
+            <input type="checkbox" checked={f.publicRegistration} onChange={set('publicRegistration')} /> Players can sign themselves up (app and website) while registration is open
           </label>
+          <div className="hint" style={{ marginTop: 6 }}>
+            Free: visitors sign up on the home page with name and phone, no account needed. With an entry fee: players create an account, top up with mobile money and the fee comes out of their wallet when they sign up.
+          </div>
+        </Field>
+        <Field label="Banner picture (home page and app)" full hint="Wide picture, about 1600 × 900">
+          <MediaPicker value={f.bannerUrl} onChange={(v) => setF({ ...f, bannerUrl: v })} accept="image" label="Banner" endpoint="/api/tournaments/banner" />
         </Field>
       </div>
       <h3>
@@ -285,7 +383,7 @@ export function TournamentDetailPage() {
   const qc = useQueryClient();
   const manage = can('competitions.manage');
   const q = useQuery({ queryKey: ['competitions', 'tournament', id], queryFn: () => get(`/api/tournaments/${id}`) });
-  const [tab, setTab] = useState<'overview' | 'bracket' | 'groups' | 'fixtures' | 'players' | 'prizes'>('overview');
+  const [tab, setTab] = useState<'overview' | 'bracket' | 'groups' | 'fixtures' | 'heats' | 'table' | 'players' | 'prizes'>('overview');
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [result, setResult] = useState<MatchV | null>(null);
@@ -297,7 +395,8 @@ export function TournamentDetailPage() {
     onSuccess: () => {
       refresh();
       toast('success', 'Tournament started — fixtures drawn');
-      setTab(d?.tournament.format === 'league' ? 'groups' : d?.tournament.format === 'knockout' ? 'bracket' : 'groups');
+      const fmt = d?.tournament.format;
+      setTab(fmt === 'heats' || fmt === 'points' ? 'heats' : fmt === 'league' ? 'groups' : fmt === 'knockout' ? 'bracket' : 'groups');
     },
   });
   const nav = useNavigate();
@@ -316,6 +415,8 @@ export function TournamentDetailPage() {
     ...(d.bracket.rounds.length ? [{ value: 'bracket', label: 'Bracket' }] : []),
     ...(d.groups.length ? [{ value: 'groups', label: t.format === 'league' ? 'Table' : 'Groups' }] : []),
     ...(d.rounds.length ? [{ value: 'fixtures', label: 'Fixtures' }] : []),
+    ...(d.heats?.length ? [{ value: 'heats', label: t.format === 'points' ? 'Rounds' : 'Heats' }] : []),
+    ...(t.format === 'points' && d.pointsTable?.length ? [{ value: 'table', label: 'Table' }] : []),
     { value: 'players', label: `Players (${d.entries.length})` },
     { value: 'prizes', label: 'Prizes' },
   ] as { value: typeof tab; label: string }[];
@@ -418,8 +519,17 @@ export function TournamentDetailPage() {
           <div>
             <strong>Ready to start?</strong>
             <div className="dim" style={{ fontSize: 13 }}>
-              Starting locks the player list and draws {t.format === 'knockout' ? 'the bracket' : t.format === 'league' ? 'every fixture' : 'the groups and their fixtures'}. Set seeds on the Players tab, or
-              draw at random.
+              Starting locks the player list and draws{' '}
+              {t.format === 'knockout'
+                ? 'the bracket'
+                : t.format === 'league'
+                  ? 'every fixture'
+                  : t.format === 'heats'
+                    ? `the first heats (${t.playersPerMatch} per heat, top ${t.advancePerMatch} go through)`
+                    : t.format === 'points'
+                      ? `all ${t.pointRounds} rounds (${t.playersPerMatch === 1 ? 'one player at a time' : `${t.playersPerMatch} per heat`})`
+                      : 'the groups and their fixtures'}
+              . Set seeds on the Players tab, or draw at random.
             </div>
           </div>
           <div className="spacer" />
@@ -464,11 +574,27 @@ export function TournamentDetailPage() {
           ))}
         </div>
       )}
+      {tab === 'heats' && (
+        <>
+          <HeatRounds heats={d.heats} onMatch={manage && t.status === 'live' ? setResult : undefined} />
+          {manage && t.status === 'live' && <div className="hint">Click a heat to enter the places (or scores).</div>}
+        </>
+      )}
+      {tab === 'table' && (
+        <div className="card">
+          <PointsTableView rows={d.pointsTable} solo={t.playersPerMatch <= 1} />
+        </div>
+      )}
       {tab === 'players' && <Players d={d} onAdd={() => setAdding(true)} />}
       {tab === 'prizes' && <Prizes d={d} />}
       {editing && <TournamentForm tournament={t} onClose={() => setEditing(false)} />}
       {adding && <AddPlayer tournamentId={t.id} onClose={() => setAdding(false)} />}
-      {result && <ResultModal match={result} knockout={['knockout', 'third_place'].includes(result.stage)} allowDraws={t.allowDraws} onClose={() => setResult(null)} />}
+      {result &&
+        (result.field ? (
+          <EditFieldModal match={{ ...result, scoring: t.scoring }} solo={t.playersPerMatch <= 1} onClose={() => setResult(null)} />
+        ) : (
+          <ResultModal match={result} knockout={['knockout', 'third_place'].includes(result.stage)} allowDraws={t.allowDraws} onClose={() => setResult(null)} />
+        ))}
     </>
   );
 }
@@ -488,7 +614,9 @@ function Overview({ d, onMatch }: { d: any; onMatch?(m: MatchV): void }) {
             {d.upcoming.map((m: MatchV) => (
               <div key={m.id}>
                 <div className="dim" style={{ fontSize: 11 }}>
-                  {m.stage === 'knockout' ? (d.bracket.rounds.find((r: any) => r.round === m.round)?.name ?? 'Knockout') : m.stage === 'third_place' ? '3rd place' : m.groupName ? `Group ${m.groupName} · matchday ${m.round}` : `Matchday ${m.round}`}
+                  {m.field
+                    ? `${d.heats?.find((r: any) => r.round === m.round)?.name ?? 'Heat'}`
+                    : m.stage === 'knockout' ? (d.bracket.rounds.find((r: any) => r.round === m.round)?.name ?? 'Knockout') : m.stage === 'third_place' ? '3rd place' : m.groupName ? `Group ${m.groupName} · matchday ${m.round}` : `Matchday ${m.round}`}
                 </div>
                 <ScoreLine m={m} onClick={onMatch ? () => onMatch(m) : undefined} />
               </div>
@@ -510,10 +638,10 @@ function Overview({ d, onMatch }: { d: any; onMatch?(m: MatchV): void }) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div className="card">
           <div className="card-head">
-            <h2>Top scorers</h2>
+            <h2>{t.format === 'heats' || t.format === 'points' ? 'Top scores' : 'Top scorers'}</h2>
           </div>
           <div className="list">
-            {d.topScorers.length === 0 && <div className="empty-inline">No goals yet</div>}
+            {d.topScorers.length === 0 && <div className="empty-inline">{t.format === 'heats' || t.format === 'points' ? 'No scores yet' : 'No goals yet'}</div>}
             {d.topScorers.map((s: any, i: number) => (
               <div key={s.player?.id} className="list-item">
                 <span className="cx-player-inline">

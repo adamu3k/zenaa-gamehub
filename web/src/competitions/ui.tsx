@@ -1,6 +1,6 @@
 import { useState } from 'react';
 /** Shared competition visuals for the staff app, the player portal and the venue TV board. */
-import { Crown, Flame, Medal, Swords, Target, TrendingDown, TrendingUp, Trophy, Zap } from 'lucide-react';
+import { Crown, Flag, Flame, Medal, Swords, Target, TrendingDown, TrendingUp, Trophy, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 export interface BoardRow {
@@ -27,10 +27,19 @@ export interface BoardRow {
   provisional: boolean;
   longestWinStreak: number;
   cleanSheets: number;
+  /** Race / free-for-all games. */
+  podiums?: number;
+  avgPlace?: number | null;
+  bestScore?: number | null;
 }
 
+/** Race / free-for-all game (places), or a one-player score game. */
+export const isField = (g: { mode?: string } | null | undefined) => g?.mode === 'field';
+export const isSolo = (g: { mode?: string; playersPerMatch?: number } | null | undefined) => isField(g) && (g?.playersPerMatch ?? 2) <= 1;
+export const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+
 export interface Board {
-  game: { id: string; name: string; scoring: string };
+  game: { id: string; name: string; scoring: string; mode?: string; playersPerMatch?: number; allowDraws?: boolean };
   period: 'all' | 'month' | 'week';
   totals: { matches: number; goals: number; players: number };
   rows: BoardRow[];
@@ -130,7 +139,7 @@ export function Delta({ value }: { value: number }) {
 
 const PODIUM_COLORS = ['#ffd54a', '#c9d3e3', '#e39a5b'];
 
-export function Podium({ rows, onPick }: { rows: BoardRow[]; onPick?(r: BoardRow): void }) {
+export function Podium({ rows, onPick, mode }: { rows: BoardRow[]; onPick?(r: BoardRow): void; mode?: string }) {
   const top = rows.filter((r) => !r.provisional).slice(0, 3);
   if (top.length === 0) return null;
   const order = top.length === 3 ? [top[1], top[0], top[2]] : top.length === 2 ? [top[1], top[0]] : [top[0]];
@@ -146,7 +155,7 @@ export function Podium({ rows, onPick }: { rows: BoardRow[]; onPick?(r: BoardRow
             <TierBadge tier={r.tier} small />
             <div className="cx-step-rating">{r.rating}</div>
             <div className="cx-step-meta">
-              {r.won}W · {r.drawn}D · {r.lost}L
+              {mode === 'field' ? `${r.won} win${r.won === 1 ? '' : 's'} · ${r.podiums ?? 0} top 3` : `${r.won}W · ${r.drawn}D · ${r.lost}L`}
             </div>
             <div className="cx-plinth" style={{ ['--c' as any]: PODIUM_COLORS[place - 1] }}>
               <span>{place}</span>
@@ -165,6 +174,7 @@ export function BoardTable({
   scoring = 'goals',
   showCode,
   compact,
+  game,
 }: {
   rows: BoardRow[];
   highlightId?: string | null;
@@ -172,8 +182,12 @@ export function BoardTable({
   scoring?: string;
   showCode?: boolean;
   compact?: boolean;
+  /** Race / free-for-all games show wins, podiums, points and average place instead of W-D-L. */
+  game?: { mode?: string; playersPerMatch?: number } | null;
 }) {
-  const word = scoring === 'points' ? 'PTS' : scoring === 'rounds' ? 'RDS' : 'GD';
+  const field = isField(game);
+  const solo = isSolo(game);
+  const word = field ? 'PTS' : scoring === 'points' ? 'PTS' : scoring === 'rounds' ? 'RDS' : scoring === 'kills' ? 'K±' : 'GD';
   if (!rows.length) return <div className="empty-inline">No matches recorded yet — results appear here as soon as they are entered.</div>;
   return (
     <div className="cx-board">
@@ -181,9 +195,9 @@ export function BoardTable({
         <span>#</span>
         <span>Player</span>
         <span className="hide-sm">Form</span>
-        <span className="hide-sm">W-D-L</span>
-        <span className="hide-sm">{word}</span>
-        <span className="hide-xs">Win %</span>
+        <span className="hide-sm">{field ? (solo ? 'Runs' : 'W · Top 3') : 'W-D-L'}</span>
+        <span className="hide-sm">{solo ? 'Total' : word}</span>
+        <span className="hide-xs">{solo ? 'Best' : field ? 'Avg place' : 'Win %'}</span>
         <span className="right">Rating</span>
       </div>
       {rows.map((r) => (
@@ -222,16 +236,22 @@ export function BoardTable({
           <span className="hide-sm">
             <FormDots form={r.form} />
           </span>
-          <span className="hide-sm num">
-            {r.won}-{r.drawn}-{r.lost}
-          </span>
-          <span className={`hide-sm num ${r.gd > 0 ? 'pos' : r.gd < 0 ? 'neg' : ''}`}>{r.gd > 0 ? `+${r.gd}` : r.gd}</span>
-          <span className="hide-xs">
-            <span className="cx-bar">
-              <span style={{ width: `${r.winRate}%` }} />
+          <span className="hide-sm num">{field ? (solo ? r.played : `${r.won} · ${r.podiums ?? 0}`) : `${r.won}-${r.drawn}-${r.lost}`}</span>
+          {field ? (
+            <span className="hide-sm num">{solo ? r.gf : r.points}</span>
+          ) : (
+            <span className={`hide-sm num ${r.gd > 0 ? 'pos' : r.gd < 0 ? 'neg' : ''}`}>{r.gd > 0 ? `+${r.gd}` : r.gd}</span>
+          )}
+          {field ? (
+            <span className="hide-xs num">{solo ? (r.bestScore ?? '—') : r.avgPlace != null ? r.avgPlace : '—'}</span>
+          ) : (
+            <span className="hide-xs">
+              <span className="cx-bar">
+                <span style={{ width: `${r.winRate}%` }} />
+              </span>
+              <span className="num cx-pct">{r.winRate}%</span>
             </span>
-            <span className="num cx-pct">{r.winRate}%</span>
-          </span>
+          )}
           <span className="right cx-rating">
             <strong className="num">{r.rating}</strong>
             <Delta value={r.ratingChange} />
@@ -242,13 +262,14 @@ export function BoardTable({
   );
 }
 
-export function Highlights({ h, totals }: { h: Board['highlights']; totals: Board['totals'] }) {
+export function Highlights({ h, totals, mode }: { h: Board['highlights']; totals: Board['totals']; mode?: string }) {
+  const field = mode === 'field';
   const cards: { icon: ReactNode; label: string; value: ReactNode; sub: ReactNode; tone: string }[] = [
-    { icon: <Swords size={16} />, label: 'Matches', value: totals.matches, sub: `${totals.goals} goals · ${totals.players} players`, tone: 'violet' },
+    { icon: <Swords size={16} />, label: field ? 'Races & runs' : 'Matches', value: totals.matches, sub: field ? `${totals.players} players` : `${totals.goals} goals · ${totals.players} players`, tone: 'violet' },
     h.biggestWin
       ? { icon: <Zap size={16} />, label: 'Biggest win', value: h.biggestWin.score, sub: `${h.biggestWin.winner?.name} vs ${h.biggestWin.loser?.name}`, tone: 'pink' }
       : null,
-    h.topScorer ? { icon: <Target size={16} />, label: 'Top scorer', value: h.topScorer.value, sub: h.topScorer.name, tone: 'amber' } : null,
+    h.topScorer ? { icon: <Target size={16} />, label: field ? 'Most scored' : 'Top scorer', value: h.topScorer.value, sub: h.topScorer.name, tone: 'amber' } : null,
     h.onFire
       ? { icon: <Flame size={16} />, label: 'On fire', value: `${h.onFire.value} W`, sub: `${h.onFire.name} — wins in a row`, tone: 'red' }
       : h.longestStreak
@@ -331,9 +352,39 @@ export interface MatchV {
   /** Checked by staff. false = counts, but waits in "To check" (entered by a player or a score keeper). */
   final?: boolean;
   enteredById?: string | null;
+  /** Race / heat / solo run: every player with place and score (home / away are empty). */
+  field?: { customerId: string; player: { id: string; name: string; fullName?: string; code?: string } | null; place: number | null; score: number | null; slot: number }[] | null;
+}
+
+/** "1st Kofi · 2nd Ama · 3rd Yaw" — race / heat result in one line. */
+export function fieldSummary(m: MatchV, max = 4) {
+  const list = [...(m.field ?? [])].sort((a, b) => (a.place ?? 99) - (b.place ?? 99) || a.slot - b.slot);
+  const shown = list.slice(0, max).map((f) => `${f.place ? `${ordinal(f.place)} ` : ''}${f.player?.name ?? '?'}${f.score != null ? ` (${f.score})` : ''}`);
+  return shown.join(' · ') + (list.length > max ? ` · +${list.length - max}` : '');
+}
+
+/** A race / heat card: players in finishing order (or in their lanes before it is played). */
+export function FieldLine({ m, onClick, highlightId }: { m: MatchV; onClick?(): void; highlightId?: string | null }) {
+  const done = m.status === 'completed';
+  const list = [...(m.field ?? [])].sort((a, b) => (done ? (a.place ?? 99) - (b.place ?? 99) : 0) || a.slot - b.slot);
+  const Tag = onClick ? 'button' : 'div';
+  return (
+    <Tag type={onClick ? 'button' : undefined} className={`cx-match cx-fieldmatch ${done ? 'done' : ''} ${onClick ? 'click' : ''}`} onClick={onClick}>
+      {list.map((f) => (
+        <span key={f.customerId} className={`cx-side ${done && f.place === 1 ? 'win' : ''} ${f.customerId === highlightId ? 'me' : ''}`}>
+          <span className="cx-side-name">
+            {done && f.place ? <span className={`cx-place p${f.place}`}>{ordinal(f.place)}</span> : null}
+            {f.player?.name ?? '?'}
+          </span>
+          <span className="cx-side-score num">{done ? (m.walkover ? 'Bye' : (f.score ?? '')) : ''}</span>
+        </span>
+      ))}
+    </Tag>
+  );
 }
 
 export function ScoreLine({ m, onClick, highlightId }: { m: MatchV; onClick?(): void; highlightId?: string | null }) {
+  if (m.field) return <FieldLine m={m} onClick={onClick} highlightId={highlightId} />;
   const done = m.status === 'completed';
   const side = (p: MatchV['home'], score: number | null, pens: number | null) => (
     <span className={`cx-side ${done && m.winnerId && p?.id === m.winnerId ? 'win' : ''} ${p?.id && p.id === highlightId ? 'me' : ''}`}>
@@ -359,6 +410,21 @@ export function ResultFeed({ items, highlightId, empty = 'No results yet', staff
   return (
     <div className="cx-feed">
       {items.map((m) => {
+        if (m.field) {
+          return (
+            <div key={m.id} className={`cx-feed-item cx-feed-field ${highlightId && m.field.some((f) => f.customerId === highlightId) ? 'me' : ''}`}>
+              <span className="cx-feed-name win" style={{ gridColumn: '1 / -1', whiteSpace: 'normal' }}>
+                <Flag size={13} style={{ verticalAlign: -2, marginRight: 4 }} />
+                {fieldSummary(m)}
+              </span>
+              <span className="cx-feed-when dim">
+                {m.stage === 'heat' ? 'Heat · ' : m.stage === 'points' ? `Round ${m.round} · ` : m.field.length > 1 ? `${m.field.length} players · ` : 'Solo run · '}
+                {m.playedAt ? new Date(m.playedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : ''}
+                {staff && m.final === false && <span style={{ color: 'var(--warning, #d97706)', fontWeight: 700 }}> · to check</span>}
+              </span>
+            </div>
+          );
+        }
         const hw = m.homeScore! > m.awayScore!;
         const aw = m.awayScore! > m.homeScore!;
         return (
@@ -466,7 +532,76 @@ export function Bracket({ bracket, onMatch, highlightId }: { bracket: { rounds: 
   );
 }
 
-export const FORMAT_LABEL: Record<string, string> = { knockout: 'Knockout', league: 'League', groups_knockout: 'Groups + knockout' };
+export const FORMAT_LABEL: Record<string, string> = { knockout: 'Knockout', league: 'League', groups_knockout: 'Groups + knockout', heats: 'Heats knockout', points: 'Points rounds' };
+
+/** Heats (race knockout) and points rounds: each round's heats as cards. */
+export function HeatRounds({ heats, onMatch, highlightId }: { heats: { round: number; name: string; matches: MatchV[] }[]; onMatch?(m: MatchV): void; highlightId?: string | null }) {
+  if (!heats.length) return <div className="empty-inline">The heats are drawn when the tournament starts</div>;
+  return (
+    <div style={{ display: 'grid', gap: 16 }}>
+      {heats.map((r) => (
+        <div key={r.round} className="card card-pad">
+          <h3 style={{ marginBottom: 10 }}>{r.name}</h3>
+          <div className="cx-heats">
+            {r.matches.map((m, i) => (
+              <div key={m.id}>
+                <div className="cx-heat-title">
+                  {r.matches.length === 1
+                    ? m.status === 'completed'
+                      ? 'Result'
+                      : 'To play'
+                    : `${(m.field?.length ?? 0) === 1 ? (m.field?.[0]?.player?.name ?? `Run ${i + 1}`) : `Heat ${i + 1}`}${m.status === 'completed' ? ' · done' : ''}`}
+                </div>
+                <FieldLine m={m} highlightId={highlightId} onClick={onMatch && !(m.walkover && m.note === 'Bye') ? () => onMatch(m) : undefined} />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Points format standings. */
+export function PointsTableView({ rows, highlightId, solo }: { rows: any[]; highlightId?: string | null; solo?: boolean }) {
+  if (!rows.length) return <div className="empty-inline">No results yet</div>;
+  return (
+    <div className="table-wrap">
+      <table className="cx-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Player</th>
+            <th className="right">Played</th>
+            {!solo && <th className="right">Wins</th>}
+            <th className="right">{solo ? 'Total score' : 'Score'}</th>
+            {!solo && <th className="right">Pts</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.customerId} className={r.customerId === highlightId ? 'me' : ''}>
+              <td className="num">{r.position}</td>
+              <td>
+                <span className="cx-player-inline">
+                  <Avatar name={r.player?.name ?? '?'} src={r.player?.avatarUrl} size={24} /> {r.player?.name}
+                </span>
+              </td>
+              <td className="right num">{r.played}</td>
+              {!solo && <td className="right num">{r.wins}</td>}
+              <td className="right num">{r.score}</td>
+              {!solo && (
+                <td className="right num">
+                  <strong>{r.points}</strong>
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 export const T_STATUS: Record<string, [string, string]> = {
   draft: ['Draft', ''],
   registration: ['Registration open', 'badge-info'],

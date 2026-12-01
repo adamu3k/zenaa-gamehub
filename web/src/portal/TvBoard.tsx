@@ -75,14 +75,14 @@ function GameSlide({ gameId }: { gameId: string }) {
             {b.data.totals.matches} matches · {b.data.totals.goals} goals
           </span>
         </div>
-        {b.data.rows.some((x) => !x.provisional) ? <Podium rows={b.data.rows} /> : <div className="cx-hero-empty">Play 3 matches to appear on the board!</div>}
+        {b.data.rows.some((x) => !x.provisional) ? <Podium rows={b.data.rows} mode={b.data.game.mode} /> : <div className="cx-hero-empty">Play 3 matches to appear on the board!</div>}
       </div>
       <div className="cx-tv-grid">
         <div className="card">
-          <BoardTable rows={b.data.rows.slice(0, 10)} scoring={b.data.game.scoring} />
+          <BoardTable rows={b.data.rows.slice(0, 10)} scoring={b.data.game.scoring} game={b.data.game} />
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <Highlights h={b.data.highlights} totals={b.data.totals} />
+          <Highlights h={b.data.highlights} totals={b.data.totals} mode={b.data.game.mode} />
           <div className="card">
             <div className="card-head">
               <h2>Latest results</h2>

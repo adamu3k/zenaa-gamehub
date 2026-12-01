@@ -1,5 +1,13 @@
 # Development Log
 
+## 2026-12-01 — Game types, races, series, heats / points tournaments, website tournament sign-up
+- Migration 0017: `games.mode` (duel | field), `players_per_match`, `category`, `place_points`; `match_players` (place, score); `matches.field`; tournaments `players_per_match`, `advance_per_match`, `point_rounds`, `place_points`, `banner_url`; formats `heats` and `points`. Backup: `match_players` and `leaderboard_adjustments` in the competitions part.
+- Engine: field matches in `computeStats` (pairwise Elo K/(n-1), points per place, wins, podiums, average place, best score; solo runs score only), `splitHeats`, `fieldPlaces`, `pointsTable`, `mix`. Solo games sort by best score.
+- `recordFieldResult` / `createFieldMatch`; `recordSeries` (up to 50 duel matches, all-or-nothing). Heats: next round drawn when a round is complete (winners seeded first), final heat gives places 1..n, earlier rounds share places; clearing with cascade deletes later rounds. Points: all rounds drawn at the start, table by points, wins, score.
+- Self sign-up with an entry fee now pays from the wallet (error if too low); withdrawing or staff removal refunds a wallet-paid fee. Guest sign-up for free tournaments by name + phone (existing customer by phone, else a new one).
+- Web: game types + presets + import from home page games (Leaderboard → Games), race / series / solo forms, race correction, heats & points views (staff, portal), tournament form with heats plan and banner, home page Tournaments section with sign-up, portal pay-from-wallet / top-up prompt.
+- 189 tests (new `games-v170.test.ts`, 11). Guide: `docs/33-racing-heats-and-tournament-signup.md`.
+
 ## 2026-12-01 — Home page sliding banners, gallery, live & videos; match history
 - Migration 0016: `site_media` (uploaded home page pictures/videos, base64, served at `/api/public/media/:id` with Range support and an in-memory cache). Backup part "website". Uploads not used by the website settings and older than a day are removed when settings are saved.
 - `website` settings: `heroImage`, `welcomeSlide`, `slides` (picture/video, headline, text, button), `slideSeconds`, `gallery` (image|video|youtube, caption, group), `galleryTitle`, `live` (YouTube channel, video count, auto live check, manual live link/title, featured videos). Media must be an uploaded file or an https link.

@@ -240,16 +240,21 @@ describe('tournaments', () => {
       ],
     });
     await ok(admin, 'POST', `/api/tournaments/${t.id}/status`, { status: 'registration' });
-    // Players register themselves in the portal.
-    for (const n of ['Ama', 'Kofi', 'Yaw', 'Esi']) await ok(tokens[n], 'POST', `/api/portal/tournaments/${t.id}/register`);
+    // Players register themselves in the portal; the entry fee comes out of their wallet.
+    for (const n of ['Ama', 'Kofi', 'Yaw', 'Esi']) {
+      await ok(admin, 'POST', `/api/customers/${p[n]}/wallet`, { operation: 'deposit', amount: 2000, method: 'cash' });
+      await ok(tokens[n], 'POST', `/api/portal/tournaments/${t.id}/register`);
+    }
     expect((await call(tokens.Ama, 'POST', `/api/portal/tournaments/${t.id}/register`)).status).toBe(409);
     // Staff add a walk-in who has no account yet.
     const walkIn = await ok(admin, 'POST', `/api/tournaments/${t.id}/entries`, { newPlayer: { fullName: 'Walk In', gamertag: 'Walky' } });
     let d = await ok(admin, 'GET', `/api/tournaments/${t.id}`);
     expect(d.entries).toHaveLength(5);
-    // Entry fee from the wallet fails without money.
-    expect((await call(admin, 'PATCH', `/api/tournaments/${t.id}/entries/${d.entries[0].id}`, { chargeWallet: true })).status).toBe(409);
-    await ok(admin, 'PATCH', `/api/tournaments/${t.id}/entries/${d.entries[0].id}`, { paid: true, paidNote: 'Cash' });
+    // Paid in the app already; the walk-in pays at the counter (their wallet is empty).
+    expect(d.entries.filter((e: any) => e.paid && e.paidNote === 'Wallet')).toHaveLength(4);
+    const wi = d.entries.find((e: any) => !e.paid);
+    expect((await call(admin, 'PATCH', `/api/tournaments/${t.id}/entries/${wi.id}`, { chargeWallet: true })).status).toBe(409);
+    await ok(admin, 'PATCH', `/api/tournaments/${t.id}/entries/${wi.id}`, { paid: true, paidNote: 'Cash' });
 
     d = await ok(admin, 'POST', `/api/tournaments/${t.id}/start`, {});
     expect(d.tournament.status).toBe('live');

@@ -512,3 +512,53 @@ export async function searchPlayers(ctx: Ctx, viewerId: string, raw: unknown) {
     .map(({ _score, ...r }) => r);
   return { game: { id: game.id, name: game.name }, myRating, total: list.length, players: list };
 }
+
+// ───────────────────────── Series: many matches between the same two players ─────────────────────────
+
+export const SeriesSchema = z.object({
+  gameId: z.string().uuid(),
+  homeId: z.string().uuid(),
+  awayId: z.string().uuid(),
+  /** Every match of the series, in the order played (e.g. 20 games of FC with their goals). */
+  games: z
+    .array(z.object({ homeScore: z.number().int().min(0).max(999), awayScore: z.number().int().min(0).max(999), homePens: z.number().int().min(0).max(99).nullish(), awayPens: z.number().int().min(0).max(99).nullish() }))
+    .min(1)
+    .max(50),
+  playedAt: z.string().datetime({ offset: true }).nullish(),
+  note: z.string().max(300).nullish(),
+});
+
+/** Staff: records a whole series at once. Each match counts on its own for the leaderboard. Nothing is saved if one is invalid. */
+export async function recordSeries(ctx: Ctx, actor: Actor, raw: unknown) {
+  const b = SeriesSchema.parse(raw);
+  if (b.homeId === b.awayId) throw badRequest('Choose two different players');
+  const game = await getGame(ctx.db, b.gameId);
+  if (game.mode === 'field') throw badRequest(`${game.name} is a race / free-for-all game — record it with places`);
+  b.games.forEach((g, i) => {
+    if (g.homeScore === g.awayScore && !game.allowDraws) throw badRequest(`Match ${i + 1}: ${game.name} has no draws — enter the deciding score`);
+  });
+  // Spread the matches one minute apart so they keep their order in the history.
+  const end = b.playedAt ? new Date(b.playedAt) : ctx.clock.now();
+  const ids: string[] = [];
+  try {
+    for (const [i, g] of b.games.entries()) {
+      const at = new Date(end.getTime() - (b.games.length - 1 - i) * 60_000).toISOString();
+      const m = await createFriendly(ctx, actor, { gameId: b.gameId, homeId: b.homeId, awayId: b.awayId, homeScore: g.homeScore, awayScore: g.awayScore, playedAt: at, note: b.note ? `${b.note} (${i + 1}/${b.games.length})` : `Series ${i + 1}/${b.games.length}` });
+      ids.push(m.id);
+    }
+  } catch (err) {
+    if (ids.length) await ctx.db.delete(matches).where(inArray(matches.id, ids));
+    throw err;
+  }
+  const h = b.games.filter((g) => g.homeScore > g.awayScore).length;
+  const a = b.games.filter((g) => g.awayScore > g.homeScore).length;
+  return {
+    ok: true,
+    matches: ids.length,
+    homeWins: h,
+    awayWins: a,
+    draws: ids.length - h - a,
+    homeGoals: b.games.reduce((s, g) => s + g.homeScore, 0),
+    awayGoals: b.games.reduce((s, g) => s + g.awayScore, 0),
+  };
+}

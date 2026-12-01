@@ -92,6 +92,12 @@
 | `GET /api/matches/to-check?gameId`, `POST /api/matches/verify` `{ids}` | competitions.admin | Results from score keepers / players not yet checked; make them final |
 | `GET /api/matches/history?gameId&q&kind=all|friendly|findmatch|tournament|check&days&offset&limit` | competitions.view | Every played match (walkovers too), with player search, for finding and correcting old results |
 | `POST /api/site-media?name=` (body = the file, Content-Type image/* or video/*), `GET /api/site-media`, `DELETE /api/site-media/:id` | settings.manage | Home page pictures (10 MB) and videos (60 MB) |
+| `POST /api/matches` `{gameId, field:[{customerId, place?, score?}]}` | competitions.manage | Race / free-for-all / solo run with places (places from scores when none are given) |
+| `POST /api/matches/series` `{gameId, homeId, awayId, games:[{homeScore, awayScore}]}` | competitions.manage | Up to 50 matches between two players at once |
+| `PUT /api/matches/:id/result` `{field:[…]}` | competitions.manage | Places for a race or tournament heat (heats move the tournament on) |
+| `POST /api/tournaments/banner?name=` (body = picture) | competitions.manage | Tournament banner upload |
+| `GET /api/public/site-tournaments` | — | Home page tournaments (open, live, recent champions) |
+| `POST /api/public/tournaments/:id/signup` `{fullName, phone, gamertag?}` | — | Free tournaments only; 8 per hour per address |
 | `GET /api/site/youtube-check` | settings.manage | Read the YouTube channel again now (title, videos, live, error) |
 | `GET /api/public/media/:id` | — | Uploaded home page file (supports Range for video) |
 | `GET /api/public/live` | — | Live stream (manual link or YouTube auto-live) + featured and newest channel videos |

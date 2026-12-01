@@ -36,7 +36,7 @@ export interface Uploaded {
   kind: 'image' | 'video';
 }
 
-export async function uploadSiteFile(file: File, onProgress?: (pct: number) => void): Promise<Uploaded> {
+export async function uploadSiteFile(file: File, onProgress?: (pct: number) => void, endpoint = '/api/site-media'): Promise<Uploaded> {
   const isVideo = file.type.startsWith('video/');
   if (!isVideo && !file.type.startsWith('image/')) throw new Error(`${file.name}: only pictures and videos`);
   const body = isVideo ? file : await shrink(file);
@@ -45,7 +45,7 @@ export async function uploadSiteFile(file: File, onProgress?: (pct: number) => v
   }
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
-    x.open('POST', `/api/site-media?name=${encodeURIComponent(file.name.slice(0, 120))}`);
+    x.open('POST', `${endpoint}?name=${encodeURIComponent(file.name.slice(0, 120))}`);
     const t = getToken();
     if (t) x.setRequestHeader('authorization', `Bearer ${t}`);
     x.setRequestHeader('content-type', body.type || file.type);
@@ -66,7 +66,7 @@ export async function uploadSiteFile(file: File, onProgress?: (pct: number) => v
 }
 
 /** One picture/video: preview + Upload + or paste a link. */
-function MediaPicker({ value, onChange, accept, label }: { value: string; onChange(v: string): void; accept: 'image' | 'video'; label: string }) {
+export function MediaPicker({ value, onChange, accept, label, endpoint }: { value: string; onChange(v: string): void; accept: 'image' | 'video'; label: string; endpoint?: string }) {
   const input = useRef<HTMLInputElement>(null);
   const [pct, setPct] = useState<number | null>(null);
   const [err, setErr] = useState('');
@@ -76,7 +76,7 @@ function MediaPicker({ value, onChange, accept, label }: { value: string; onChan
     setErr('');
     setPct(0);
     try {
-      onChange((await uploadSiteFile(f, setPct)).url);
+      onChange((await uploadSiteFile(f, setPct, endpoint)).url);
     } catch (e) {
       setErr((e as Error).message);
     } finally {

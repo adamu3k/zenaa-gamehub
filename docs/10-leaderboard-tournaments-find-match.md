@@ -8,7 +8,7 @@ This guide covers the competition features added in v0.4:
 
 Everything feeds **one leaderboard per game**: friendlies entered at the counter, Find-match games and tournament games.
 
-Players can also be made **score keepers** who enter results themselves, and staff can check results, remove matches that were never played, reopen finished tournaments and adjust the rankings: see [31 — Score keepers and rankings admin](31-score-keepers-and-rankings-admin.md). To find and correct any old result, use **Leaderboard → Match history**: see [32](32-home-page-banners-gallery-live.md#fixing-results-that-were-entered-wrongly-match-history).
+Players can also be made **score keepers** who enter results themselves, and staff can check results, remove matches that were never played, reopen finished tournaments and adjust the rankings: see [31 — Score keepers and rankings admin](31-score-keepers-and-rankings-admin.md). To find and correct any old result, use **Leaderboard → Match history**: see [32](32-home-page-banners-gallery-live.md#fixing-results-that-were-entered-wrongly-match-history). Races, 3–8 player games, series of matches, heats and points tournaments and website sign-up: see [33](33-racing-heats-and-tournament-signup.md).
 
 ---
 

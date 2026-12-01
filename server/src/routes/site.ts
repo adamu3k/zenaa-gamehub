@@ -2,6 +2,7 @@
 import type { FastifyInstance } from 'fastify';
 import { actorOf } from '../auth/plugin.js';
 import type { Ctx } from '../context.js';
+import { badRequest } from '../lib/errors.js';
 import { audit } from '../services/audit.js';
 import { getSettings } from '../services/settings.js';
 import { deleteMedia, liveEmbed, listMedia, MAX_VIDEO, mediaTotals, parseRange, readMedia, uploadMedia, youtubeId, youtubeInfo } from '../services/site.js';
@@ -16,6 +17,15 @@ export async function siteRoutes(app: FastifyInstance, ctx: Ctx) {
       const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
       const out = await uploadMedia(ctx, actorOf(req), String(req.headers['content-type'] ?? ''), buf, String(req.query.name ?? ''));
       await audit(ctx.db, actorOf(req), 'site.media.upload', { type: 'site_media', id: out.id }, { name: out.name, kind: out.kind, size: out.size });
+      return out;
+    });
+    // Tournament banners: tournament organisers may upload pictures (not videos) without Settings access.
+    sub.post<{ Querystring: { name?: string } }>('/api/tournaments/banner', { preHandler: app.auth('competitions.manage'), bodyLimit: MAX_VIDEO + 1024 }, async (req) => {
+      const type = String(req.headers['content-type'] ?? '');
+      if (!type.startsWith('image/')) throw badRequest('A banner must be a picture');
+      const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      const out = await uploadMedia(ctx, actorOf(req), type, buf, String(req.query.name ?? ''));
+      await audit(ctx.db, actorOf(req), 'site.media.upload', { type: 'site_media', id: out.id }, { name: out.name, kind: out.kind, size: out.size, for: 'tournament' });
       return out;
     });
   });

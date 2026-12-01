@@ -1,10 +1,11 @@
 /** Player-facing competitions: rankings, tournaments and Find match. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Globe, MapPin, MessageCircle, Search, Swords, Trophy, UserPlus } from 'lucide-react';
+import { ArrowLeft, Globe, MapPin, MessageCircle, Search, Swords, Trophy, UserPlus, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ErrorBox, Field, Segmented } from '../components/ui';
-import { Avatar, BoardTable, FormDots, Bracket, FORMAT_LABEL, GroupTables, Highlights, MyRankCard, placeLabel, Podium, ResultFeed, ScoreLine, TierBadge, TStatus, type Board, type BoardRow } from '../competitions/ui';
+import { Avatar, BoardTable, FormDots, Bracket, FORMAT_LABEL, GroupTables, HeatRounds, Highlights, MyRankCard, placeLabel, PointsTableView, Podium, ResultFeed, ScoreLine, TierBadge, TStatus, type Board, type BoardRow } from '../competitions/ui';
+import { mediaSrc } from '../pages/landing-media';
 import { formatDateTime } from '../lib/format';
 import { pget, ppost } from './portal-api';
 
@@ -91,14 +92,14 @@ export function PortalLeaderboard({ me, money }: { me: any; money(n: number): st
           <Chips games={games} value={gameId} onChange={choose} />
         </div>
         {b && b.rows.some((r) => !r.provisional) ? (
-          <Podium rows={b.rows} onPick={setPicked} />
+          <Podium rows={b.rows} onPick={setPicked} mode={b.game.mode} />
         ) : (
           <div className="cx-hero-empty">Be the first champion — play 3 matches to get ranked.</div>
         )}
       </div>
       <ErrorBox error={board.error} />
       {b && <MyRankCard me={b.me} game={b.game.name} />}
-      {b && <Highlights h={b.highlights} totals={b.totals} />}
+      {b && <Highlights h={b.highlights} totals={b.totals} mode={b.game.mode} />}
       <div className="card">
         <div className="card-head">
           <h2>{all ? 'All players' : 'Top 10'}</h2>
@@ -108,13 +109,13 @@ export function PortalLeaderboard({ me, money }: { me: any; money(n: number): st
             </button>
           )}
         </div>
-        {b && <BoardTable rows={rows} highlightId={me.id} onPick={setPicked} scoring={b.game.scoring} compact />}
+        {b && <BoardTable rows={rows} highlightId={me.id} onPick={setPicked} scoring={b.game.scoring} game={b.game} compact />}
         {b?.me && !rows.some((r) => r.customerId === me.id) && (
           <>
             <div className="dim" style={{ textAlign: 'center', fontSize: 12, padding: 4 }}>
               ⋯
             </div>
-            <BoardTable rows={[b.me]} highlightId={me.id} scoring={b.game.scoring} compact />
+            <BoardTable rows={[b.me]} highlightId={me.id} scoring={b.game.scoring} game={b.game} compact />
           </>
         )}
       </div>
@@ -215,6 +216,7 @@ export function PortalTournaments({ money }: { money(n: number): string }) {
       <div className="cx-tgrid">
         {(list.data ?? []).map((t) => (
           <button key={t.id} type="button" className="cx-tcard" onClick={() => nav(`/portal/cups/${t.id}`)}>
+            {mediaSrc(t.bannerUrl) && <img className="cx-tcard-banner" src={mediaSrc(t.bannerUrl)!} alt="" loading="lazy" />}
             <div className="toolbar">
               <TStatus s={t.status} />
               {t.registered && <span className="badge badge-success">You’re in</span>}
@@ -241,6 +243,7 @@ export function PortalTournament({ me, money }: { me: any; money(n: number): str
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['portal', 'tournament', id], queryFn: () => pget(`/api/portal/tournaments/${id}`), refetchInterval: 20_000 });
   const reg = useMutation({ mutationFn: () => ppost(`/api/portal/tournaments/${id}/register`), onSuccess: () => qc.invalidateQueries({ queryKey: ['portal'] }) });
+  const nav = useNavigate();
   const out = useMutation({ mutationFn: () => ppost(`/api/portal/tournaments/${id}/withdraw`), onSuccess: () => qc.invalidateQueries({ queryKey: ['portal'] }) });
   const [tab, setTab] = useState<'live' | 'players' | 'prizes'>('live');
   const d = q.data;
@@ -248,11 +251,15 @@ export function PortalTournament({ me, money }: { me: any; money(n: number): str
   if (!d) return <div className="muted">Loading…</div>;
   const t = d.tournament;
   const mine = d.entries.find((e: any) => e.player?.id === me.id);
+  const fee = t.entryFee > 0;
+  const short = fee && (me.balance ?? 0) < t.entryFee;
+  const fieldT = t.format === 'heats' || t.format === 'points';
   return (
     <>
       <Link to="/portal/cups" className="dim" style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 13 }}>
         <ArrowLeft size={14} /> Tournaments
       </Link>
+      {mediaSrc(t.bannerUrl) && <img className="cx-tbanner" src={mediaSrc(t.bannerUrl)!} alt="" />}
       <div className="cx-hero" style={{ paddingBottom: 20 }}>
         <div className="cx-hero-top">
           <div>
@@ -270,12 +277,28 @@ export function PortalTournament({ me, money }: { me: any; money(n: number): str
           {t.status === 'registration' && t.publicRegistration && (
             <div>
               {mine ? (
-                <button className="btn" disabled={out.isPending} onClick={() => window.confirm('Leave this tournament?') && out.mutate()}>
+                <button
+                  className="btn"
+                  disabled={out.isPending}
+                  onClick={() => window.confirm(d.myPaid && fee ? `Leave this tournament? Your ${money(t.entryFee)} entry fee goes back to your wallet.` : 'Leave this tournament?') && out.mutate()}
+                >
                   Withdraw
                 </button>
+              ) : d.entries.length >= t.maxPlayers ? (
+                <button className="btn" disabled>
+                  Full
+                </button>
+              ) : short ? (
+                <button className="btn btn-primary" onClick={() => nav('/portal/wallet')}>
+                  <Wallet size={16} /> Top up to sign up ({money(t.entryFee)})
+                </button>
               ) : (
-                <button className="btn btn-primary" disabled={reg.isPending || d.entries.length >= t.maxPlayers} onClick={() => reg.mutate()}>
-                  <UserPlus size={16} /> {d.entries.length >= t.maxPlayers ? 'Full' : 'Sign me up'}
+                <button
+                  className="btn btn-primary"
+                  disabled={reg.isPending}
+                  onClick={() => (!fee || window.confirm(`Sign up and pay the ${money(t.entryFee)} entry fee from your wallet (balance ${money(me.balance ?? 0)})?`)) && reg.mutate()}
+                >
+                  <UserPlus size={16} /> {fee ? `Sign up · pay ${money(t.entryFee)}` : 'Sign me up'}
                 </button>
               )}
             </div>
@@ -283,9 +306,20 @@ export function PortalTournament({ me, money }: { me: any; money(n: number): str
         </div>
       </div>
       <ErrorBox error={reg.error || out.error} />
+      {!mine && t.status === 'registration' && t.publicRegistration && fee && (
+        <div className="card card-pad">
+          Entry fee <strong>{money(t.entryFee)}</strong>, paid from your wallet when you sign up. Your wallet: <strong>{money(me.balance ?? 0)}</strong>
+          {short && (
+            <>
+              {' '}
+              — top up with mobile money first (<Link to="/portal/wallet">Wallet → Top up</Link>), then come back here.
+            </>
+          )}
+        </div>
+      )}
       {mine && t.status !== 'completed' && (
         <div className="card card-pad" style={{ borderColor: 'var(--success)' }}>
-          ✅ You’re registered{t.entryFee > 0 && !mine.paid ? ` — pay the ${money(t.entryFee)} entry fee at the counter before the start` : ''}.
+          ✅ You’re registered{fee ? (d.myPaid ? ` — entry fee ${money(t.entryFee)} paid` : ` — pay the ${money(t.entryFee)} entry fee at the counter before the start`) : ''}.
           {mine.status === 'eliminated' && ' You are out of this tournament — well played!'}
         </div>
       )}
@@ -302,7 +336,7 @@ export function PortalTournament({ me, money }: { me: any; money(n: number): str
         value={tab}
         onChange={setTab}
         options={[
-          { value: 'live', label: t.format === 'league' ? 'Table & games' : 'Bracket & games' },
+          { value: 'live', label: t.format === 'league' || t.format === 'points' ? 'Table & games' : t.format === 'heats' ? 'Heats' : 'Bracket & games' },
           { value: 'players', label: `Players (${d.entries.length})` },
           { value: 'prizes', label: 'Prizes' },
         ]}
@@ -310,12 +344,18 @@ export function PortalTournament({ me, money }: { me: any; money(n: number): str
       {tab === 'live' && (
         <>
           {d.groups.length > 0 && <GroupTables groups={d.groups} highlightId={me.id} />}
+          {d.pointsTable?.length > 0 && (
+            <div className="card">
+              <PointsTableView rows={d.pointsTable} highlightId={me.id} solo={t.playersPerMatch <= 1} />
+            </div>
+          )}
+          {d.heats?.length > 0 && <HeatRounds heats={d.heats} highlightId={me.id} />}
           {d.bracket.rounds.length > 0 && (
             <div className="card card-pad">
               <Bracket bracket={d.bracket} highlightId={me.id} />
             </div>
           )}
-          {d.upcoming.length > 0 && (
+          {d.upcoming.length > 0 && !fieldT && (
             <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <h2>Next games</h2>
               {d.upcoming.map((m: any) => (
@@ -326,7 +366,7 @@ export function PortalTournament({ me, money }: { me: any; money(n: number): str
           {d.topScorers.length > 0 && (
             <div className="card">
               <div className="card-head">
-                <h2>Top scorers</h2>
+                <h2>{fieldT ? 'Top scores' : 'Top scorers'}</h2>
               </div>
               <div className="list">
                 {d.topScorers.map((s: any, i: number) => (
@@ -340,7 +380,7 @@ export function PortalTournament({ me, money }: { me: any; money(n: number): str
               </div>
             </div>
           )}
-          {d.groups.length === 0 && d.bracket.rounds.length === 0 && <div className="card empty">The draw happens when the tournament starts.</div>}
+          {d.groups.length === 0 && d.bracket.rounds.length === 0 && !d.heats?.length && <div className="card empty">The draw happens when the tournament starts.</div>}
           {(t.description || t.rules) && (
             <div className="card card-pad" style={{ whiteSpace: 'pre-wrap' }}>
               {t.description}

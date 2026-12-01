@@ -43,6 +43,7 @@ import { InstallButton, setupPwa } from '../lib/pwa';
 import { getPortalToken } from '../portal/portal-api';
 import type { WebsiteSettings } from '../lib/app-context';
 import { Gallery, HeroSlider, LiveSection, mediaSrc, useLive, type Slide } from './landing-media';
+import { TournamentsSection, useSiteTournaments } from './landing-tournaments';
 import './landing.css';
 
 interface SiteInfo {
@@ -163,6 +164,7 @@ export function LandingPage() {
   const site = useQuery({ queryKey: ['public-site'], queryFn: () => getJson<SiteInfo>('/api/public/site'), staleTime: 60_000 });
   const news = useQuery({ queryKey: ['public-news'], queryFn: () => getJson<any>('/api/public/news'), staleTime: 120_000 });
   const live = useLive();
+  const cups = useSiteTournaments();
   const [menu, setMenu] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
@@ -237,6 +239,7 @@ export function LandingPage() {
   const hasLive = !!live.data && (!!live.data.live || live.data.videos.length > 0);
   const nav = [
     ['#games', 'Games'],
+    ...(cups.data?.items.length ? [['#tournaments', 'Tournaments']] : []),
     ...(hasLive ? [['#live', live.data?.live ? 'Live' : 'Videos']] : []),
     ...(gallery.length ? [['#gallery', w?.galleryTitle || 'Gallery']] : []),
     ['#how', 'How it works'],
@@ -348,6 +351,9 @@ export function LandingPage() {
         </div>
         <GameRow games={games} href={playHref} />
       </section>
+
+      {/* ── Tournaments ── */}
+      <TournamentsSection data={cups.data} customer={customer} />
 
       {/* ── Live & videos ── */}
       <LiveSection data={live.data} />

@@ -1,9 +1,32 @@
-import { and, desc, eq, isNotNull, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import type { Ctx } from '../context.js';
 import type { DbOrTx } from '../db/index.js';
-import { leaderboardAdjustments, matches, tournaments } from '../db/schema.js';
+import { leaderboardAdjustments, matchPlayers, matches, tournaments } from '../db/schema.js';
 import { getGame, loadPlayers, ref } from './common.js';
-import { computeStats, rankPlayers, tierFor, type PlayedMatch, type PlayerStats, type SortKey } from './engine.js';
+import { computeStats, rankPlayers, tierFor, type FieldEntry, type PlayedMatch, type PlayerStats, type SortKey } from './engine.js';
+
+export type FieldRow = typeof matchPlayers.$inferSelect;
+
+/** Players of field matches (races, heats, solo runs), by match id, in finishing order. */
+export async function loadField(db: DbOrTx, matchIds: string[]): Promise<Map<string, FieldRow[]>> {
+  const out = new Map<string, FieldRow[]>();
+  if (!matchIds.length) return out;
+  const rows = await db.select().from(matchPlayers).where(inArray(matchPlayers.matchId, matchIds)).orderBy(asc(matchPlayers.slot));
+  for (const r of rows) {
+    const list = out.get(r.matchId) ?? [];
+    list.push(r);
+    out.set(r.matchId, list);
+  }
+  for (const list of out.values()) list.sort((a, b) => (a.place ?? 99) - (b.place ?? 99) || a.slot - b.slot);
+  return out;
+}
+
+/** Match cards with their players (field matches included). */
+export async function viewMatches(db: DbOrTx, rows: (typeof matches.$inferSelect)[], staff: boolean, extraIds: (string | null)[] = []) {
+  const field = await loadField(db, rows.filter((m) => m.field).map((m) => m.id));
+  const players = await loadPlayers(db, [...rows.flatMap((m) => [m.homeId, m.awayId]), ...[...field.values()].flat().map((f) => f.customerId), ...extraIds]);
+  return { players, field, view: (m: typeof matches.$inferSelect) => matchView(m, players, staff, field.get(m.id)) };
+}
 
 export type Period = 'all' | 'month' | 'week';
 
@@ -19,10 +42,24 @@ export async function playedMatches(db: DbOrTx, gameId: string): Promise<PlayedM
   const rows = await db
     .select()
     .from(matches)
-    .where(and(eq(matches.gameId, gameId), eq(matches.status, 'completed'), eq(matches.walkover, false), isNotNull(matches.homeId), isNotNull(matches.awayId)));
-  return rows
-    .filter((m) => m.homeScore != null && m.awayScore != null)
+    .where(and(eq(matches.gameId, gameId), eq(matches.status, 'completed'), eq(matches.walkover, false)));
+  const field = await loadField(db, rows.filter((m) => m.field).map((m) => m.id));
+  const fieldMatches: PlayedMatch[] = rows
+    .filter((m) => m.field && (field.get(m.id) ?? []).every((f) => f.place != null) && (field.get(m.id) ?? []).length > 0)
     .map((m) => ({
+      id: m.id,
+      homeId: '',
+      awayId: '',
+      homeScore: 0,
+      awayScore: 0,
+      winnerId: m.winnerId,
+      playedAt: m.playedAt ?? m.updatedAt,
+      tournamentId: m.tournamentId,
+      field: field.get(m.id)!.map((f): FieldEntry => ({ customerId: f.customerId, place: f.place!, score: f.score })),
+    }));
+  return rows
+    .filter((m) => !m.field && m.homeId && m.awayId && m.homeScore != null && m.awayScore != null)
+    .map((m): PlayedMatch => ({
       id: m.id,
       homeId: m.homeId!,
       awayId: m.awayId!,
@@ -31,7 +68,8 @@ export async function playedMatches(db: DbOrTx, gameId: string): Promise<PlayedM
       winnerId: m.winnerId,
       playedAt: m.playedAt ?? m.updatedAt,
       tournamentId: m.tournamentId,
-    }));
+    }))
+    .concat(fieldMatches);
 }
 
 export type Adjustment = typeof leaderboardAdjustments.$inferSelect;
@@ -65,7 +103,7 @@ export async function leaderboard(
   const period = opts.period ?? 'all';
   const from = periodStart(period, now);
   const all = await playedMatches(ctx.db, game.id);
-  const stats = computeStats(all, { from, changeSince: from ?? new Date(now.getTime() - 7 * 86_400_000) });
+  const stats = computeStats(all, { from, changeSince: from ?? new Date(now.getTime() - 7 * 86_400_000), placePoints: game.placePoints });
   const adj = await loadAdjustments(ctx.db, game.id);
   applyAdjustments(stats, adj, { allTime: period === 'all' });
   const players = await loadPlayers(ctx.db, [...stats.keys()]);
@@ -80,7 +118,8 @@ export async function leaderboard(
   const visible = [...stats.values()].filter(
     (s) => !adj.get(s.customerId)?.excluded && (opts.staff || !players.get(s.customerId)?.hidden || s.customerId === opts.viewerId),
   );
-  const ranked = rankPlayers(visible, opts.sort ?? (period === 'all' ? 'rating' : 'points')).map((s) => {
+  const solo = game.mode === 'field' && game.playersPerMatch <= 1;
+  const ranked = rankPlayers(visible, opts.sort ?? (solo ? 'best' : period === 'all' ? 'rating' : 'points')).map((s) => {
     const p = players.get(s.customerId);
     const a = adj.get(s.customerId);
     return {
@@ -95,7 +134,8 @@ export async function leaderboard(
 
   // Highlights for the window.
   const windowMatches = all.filter((m) => !from || m.playedAt >= from);
-  const big = [...windowMatches].sort((a, b) => Math.abs(b.homeScore - b.awayScore) - Math.abs(a.homeScore - a.awayScore) || b.playedAt.getTime() - a.playedAt.getTime())[0];
+  const big = windowMatches
+    .filter((m) => !m.field).sort((a, b) => Math.abs(b.homeScore - b.awayScore) - Math.abs(a.homeScore - a.awayScore) || b.playedAt.getTime() - a.playedAt.getTime())[0];
   const best = (f: (r: (typeof ranked)[number]) => number) => [...ranked].sort((a, b) => f(b) - f(a))[0];
   const pick = (r: (typeof ranked)[number] | undefined, value: number | undefined) => (r && value ? { name: r.name, player: r.player, value } : null);
   const topScorer = best((r) => r.gf);
@@ -122,7 +162,11 @@ export async function leaderboard(
     game,
     period,
     from: from?.toISOString() ?? null,
-    totals: { matches: windowMatches.length, goals: windowMatches.reduce((t, m) => t + m.homeScore + m.awayScore, 0), players: ranked.length },
+    totals: {
+      matches: windowMatches.length,
+      goals: windowMatches.reduce((t, m) => t + (m.field ? m.field.reduce((x, f) => x + (f.score ?? 0), 0) : m.homeScore + m.awayScore), 0),
+      players: ranked.length,
+    },
     rows: ranked.slice(0, opts.limit ?? 100),
     me,
     /** Staff only: players taken off the rankings. */
@@ -138,19 +182,27 @@ export async function recentResults(ctx: Ctx, opts: { gameId?: string | null; cu
   const conds = [eq(matches.status, 'completed'), eq(matches.walkover, false)];
   if (opts.gameId) conds.push(eq(matches.gameId, opts.gameId));
   if (opts.tournamentId) conds.push(eq(matches.tournamentId, opts.tournamentId));
-  if (opts.customerId) conds.push(or(eq(matches.homeId, opts.customerId), eq(matches.awayId, opts.customerId))!);
+  if (opts.customerId) conds.push(or(eq(matches.homeId, opts.customerId), eq(matches.awayId, opts.customerId), inPlayers(opts.customerId))!);
   const rows = await ctx.db
     .select()
     .from(matches)
     .where(and(...conds))
     .orderBy(desc(matches.playedAt), desc(matches.number))
     .limit(opts.limit ?? 20);
-  const players = await loadPlayers(ctx.db, rows.flatMap((m) => [m.homeId, m.awayId]));
-  return rows.map((m) => matchView(m, players, !!opts.staff));
+  const { view } = await viewMatches(ctx.db, rows, !!opts.staff);
+  return rows.map(view);
 }
 
-export function matchView(m: typeof matches.$inferSelect, players: Awaited<ReturnType<typeof loadPlayers>>, staff: boolean) {
+/** Field matches this player took part in. */
+export const inPlayers = (customerId: string | string[]) =>
+  sql`${matches.id} in (select ${matchPlayers.matchId} from ${matchPlayers} where ${Array.isArray(customerId) ? inArray(matchPlayers.customerId, customerId) : eq(matchPlayers.customerId, customerId)})`;
+
+export function matchView(m: typeof matches.$inferSelect, players: Awaited<ReturnType<typeof loadPlayers>>, staff: boolean, field?: FieldRow[]) {
   return {
+    /** Field match: players with place and score (home / away are empty). */
+    field: m.field
+      ? (field ?? []).map((f) => ({ customerId: f.customerId, player: ref(players.get(f.customerId), staff), place: f.place, score: f.score, slot: f.slot }))
+      : null,
     id: m.id,
     number: m.number,
     gameId: m.gameId,
